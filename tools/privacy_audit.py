@@ -579,10 +579,11 @@ def _unescaped(match: re.Match[str]) -> str:
     return match["symbol"] or match[0]
 
 
-def _decoded(text: str, *, spaces: bool = False) -> str:
+def _decoded(text: str, *, spaces: bool = False, join_minus: bool = False) -> str:
     """Return the text without escapes, terminal codes and invisible characters.
 
     With spaces, an escaped line break, an escaped tab and a plus sign outside an address become a space.
+    With join_minus, a minus sign joins the amount that comes after one space.
     """
     for _ in range(MAX_ESCAPE_DEPTH):
         before = text
@@ -594,7 +595,10 @@ def _decoded(text: str, *, spaces: bool = False) -> str:
         text = INVISIBLE_RE.sub("", text)
         if text == before:
             break
-    return normalize("NFC", MINUS_RE.sub("-", re.sub(r"[\n\u00a0\u2000-\u200a\u202f]", " ", text)))
+    text = re.sub(r"[\n\u00a0\u2000-\u200a\u202f]", " ", text)
+    if join_minus:
+        text = SPACED_MINUS_RE.sub("-", text)
+    return normalize("NFC", MINUS_RE.sub("-", text))
 
 
 def redact_text(value: str) -> str:
@@ -662,11 +666,7 @@ def _content_findings(
         number: _decoded(line, spaces=True) for number, line in raw_lines.items() if re.search(r"[\\+]", line)
     }
     lines = {number: _decoded(line) for number, line in raw_lines.items()}
-    joined_lines = {
-        number: _decoded(SPACED_MINUS_RE.sub("-", unescape(line)))
-        for number, line in raw_lines.items()
-        if "\u2212" in line
-    }
+    joined_lines = {number: _decoded(line, join_minus=True) for number, line in raw_lines.items() if "\u2212" in line}
     versions = {*raw_lines.items(), *lines.items(), *split_lines.items(), *joined_lines.items()}
     texts = {"\n".join(version.values()) for version in (raw_lines, lines, lines | split_lines, lines | joined_lines)}
     for rule in rules:

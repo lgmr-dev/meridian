@@ -370,6 +370,7 @@ def test_an_export_name_in_a_text_or_commit_message_fails(tmp_path, name):
         "05.01.2024 Shop Berlin \u2212\u202f12,34",
         "2024-01-05 Shop Berlin USD \u2212 12.34",
         "2024-01-05 Shop Berlin \u2212 12.34",
+        "2024-01-05 Shop Berlin \u2212&nbsp;1,234.56",
         "2024-01-05 Shop Berlin 12.34\u2212 987.65",
         "\u2212 05.01.24 Shop Berlin 12.34 EUR",
         "2024-01-05 \u2212 12.34 Shop Berlin \u221256.78",

@@ -565,6 +565,7 @@ BACKSLASH_ESCAPE_RE = re.compile(
     r"|\\(?P<symbol>[!-/:-@\[-`{-~])|\\(?P<space>[nrt])"
 )
 MINUS_RE = re.compile(r"\u2212|[\u2010-\u2013\ufe63\uff0d](?=\d)")
+SPACED_MINUS_RE = re.compile(r"\u2212\s(?=\d{1,3}(?:(?:[.\s]?\d{3})*,|(?:[,\s]?\d{3})*\.)\d\d(?![.,]?\d|\s*[%°]))")
 INVISIBLE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|[\u00ad\u200b-\u200f\u2060\ufeff]")
 MAX_ESCAPE_DEPTH = 4
 SECRET_VALUE_RE = re.compile(SECRET_ASSIGNMENT_RE)
@@ -578,10 +579,11 @@ def _unescaped(match: re.Match[str]) -> str:
     return match["symbol"] or match[0]
 
 
-def _decoded(text: str, *, spaces: bool = False) -> str:
+def _decoded(text: str, *, spaces: bool = False, join_minus: bool = False) -> str:
     """Return the text without escapes, terminal codes and invisible characters.
 
     With spaces, an escaped line break, an escaped tab and a plus sign outside an address become a space.
+    With join_minus, a minus sign joins the amount that comes after one space.
     """
     for _ in range(MAX_ESCAPE_DEPTH):
         before = text
@@ -593,7 +595,10 @@ def _decoded(text: str, *, spaces: bool = False) -> str:
         text = INVISIBLE_RE.sub("", text)
         if text == before:
             break
-    return normalize("NFC", MINUS_RE.sub("-", re.sub(r"[\n\u00a0\u2000-\u200a\u202f]", " ", text)))
+    text = re.sub(r"[\n\u00a0\u2000-\u200a\u202f]", " ", text)
+    if join_minus:
+        text = SPACED_MINUS_RE.sub("-", text)
+    return normalize("NFC", MINUS_RE.sub("-", text))
 
 
 def redact_text(value: str) -> str:
@@ -661,8 +666,9 @@ def _content_findings(
         number: _decoded(line, spaces=True) for number, line in raw_lines.items() if re.search(r"[\\+]", line)
     }
     lines = {number: _decoded(line) for number, line in raw_lines.items()}
-    versions = {*raw_lines.items(), *lines.items(), *split_lines.items()}
-    texts = {"\n".join(raw_lines.values()), "\n".join(lines.values()), "\n".join((lines | split_lines).values())}
+    joined_lines = {number: _decoded(line, join_minus=True) for number, line in raw_lines.items() if "\u2212" in line}
+    versions = {*raw_lines.items(), *lines.items(), *split_lines.items(), *joined_lines.items()}
+    texts = {"\n".join(version.values()) for version in (raw_lines, lines, lines | split_lines, lines | joined_lines)}
     for rule in rules:
         if rule.spans_lines:
             line_numbers = {

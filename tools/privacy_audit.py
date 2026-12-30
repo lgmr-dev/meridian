@@ -564,7 +564,7 @@ BACKSLASH_ESCAPE_RE = re.compile(
     r"\\u(?![dD][89a-fA-F])(?P<character>[0-9a-fA-F]{4})|(?P<bytes>(?:\\x[0-9a-fA-F]{2})+)"
     r"|\\(?P<symbol>[!-/:-@\[-`{-~])|\\(?P<space>[nrt])"
 )
-MINUS_RE = re.compile(r"\u2212|[\u2010-\u2013\ufe63\uff0d](?=\d)")
+MINUS_RE = re.compile(r"\u2212(?: (?=\d))?|[\u2010-\u2013\ufe63\uff0d](?=\d)")
 INVISIBLE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|[\u00ad\u200b-\u200f\u2060\ufeff]")
 MAX_ESCAPE_DEPTH = 4
 SECRET_VALUE_RE = re.compile(SECRET_ASSIGNMENT_RE)

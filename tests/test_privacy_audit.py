@@ -369,6 +369,7 @@ def test_an_export_name_in_a_text_or_commit_message_fails(tmp_path, name):
         "05.01.2024;Shop;1.234,56-",
         "05.01.2024 Shop Berlin \u2212\u202f12,34",
         "2024-01-05 Shop Berlin USD \u2212 12.34",
+        "2024-01-05 Shop Berlin \u2212 12.34",
         '"05.01.24";"Gebucht";"Shop";"- 12,34 €"',
         "05.01.2024;Shop;1\u202f234\u202f567,89 EUR",
         "2026-03-15,,Monthly fee,-10.50",
@@ -409,6 +410,7 @@ def test_a_statement_row_in_a_file_fails_outside_the_tests(tmp_path, path, count
         "Date: 2024-01-05\nPayee: Shop\nAmount: EUR 10.50",
         "Shop\n**-12,34 €**\n05.01.2024",
         "05.01.2024\nShop\n- 12,34",
+        "2024-01-05\nShop\n\u2212 12.34",
     ],
 )
 def test_a_transaction_on_separate_lines_fails(text):

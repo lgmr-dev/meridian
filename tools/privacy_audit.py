@@ -565,7 +565,7 @@ BACKSLASH_ESCAPE_RE = re.compile(
     r"|\\(?P<symbol>[!-/:-@\[-`{-~])|\\(?P<space>[nrt])"
 )
 MINUS_RE = re.compile(r"\u2212|[\u2010-\u2013\ufe63\uff0d](?=\d)")
-SPACED_MINUS_RE = re.compile(r"\u2212\s(?=\d{1,3}(?:[.,\s]?\d{3})*[.,]\d\d(?![.,]?\d|\s*[%°]))")
+SPACED_MINUS_RE = re.compile(r"\u2212\s(?=\d{1,3}(?:(?:[.\s]?\d{3})*,|(?:[,\s]?\d{3})*\.)\d\d(?![.,]?\d|\s*[%°]))")
 INVISIBLE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|[\u00ad\u200b-\u200f\u2060\ufeff]")
 MAX_ESCAPE_DEPTH = 4
 SECRET_VALUE_RE = re.compile(SECRET_ASSIGNMENT_RE)
@@ -663,7 +663,9 @@ def _content_findings(
     }
     lines = {number: _decoded(line) for number, line in raw_lines.items()}
     joined_lines = {
-        number: _decoded(SPACED_MINUS_RE.sub("-", line)) for number, line in raw_lines.items() if "\u2212" in line
+        number: _decoded(SPACED_MINUS_RE.sub("-", unescape(line)))
+        for number, line in raw_lines.items()
+        if "\u2212" in line
     }
     versions = {*raw_lines.items(), *lines.items(), *split_lines.items(), *joined_lines.items()}
     texts = {"\n".join(version.values()) for version in (raw_lines, lines, lines | split_lines, lines | joined_lines)}

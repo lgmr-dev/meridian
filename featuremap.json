@@ -1,0 +1,647 @@
+{
+  "version": 1,
+  "features": {
+    "app/shell": {
+      "description": "The React entry, the tab frame and the routing",
+      "mayUse": [
+        "platform/web",
+        "platform/ui",
+        "platform/api",
+        "*/web"
+      ]
+    },
+    "platform/api": {
+      "description": "The backend composition root and the platform routes: server/api.py, status, data directory, user configs and market data routes. It includes the feature routers and applies the Budget, Net Worth and tax config rules.",
+      "mayUse": [
+        "platform/server",
+        "platform/config-store",
+        "budget/engine",
+        "networth/engine",
+        "retirement/engine",
+        "tax/host",
+        "retirement/api",
+        "strategy/api",
+        "stock-selection/api",
+        "tax/api",
+        "platform/market-data",
+        "plugins/api",
+        "plugins/host"
+      ],
+      "mustNotReach": [
+        "plugins/cli"
+      ]
+    },
+    "platform/server": {
+      "description": "Platform: shared backend HTTP helpers, origin policy, lazy loading, the lazy market-data seam, ticker rules, which use no product feature",
+      "mayUse": [
+        "platform/config-store",
+        "platform/market-data"
+      ]
+    },
+    "platform/config-store": {
+      "description": "Platform: the data directory, the config file store and the ISO date check",
+      "mayUse": []
+    },
+    "platform/web": {
+      "description": "Platform: frontend hooks, utilities, the backend client, constants and translations",
+      "mayUse": [
+        "platform/ui",
+        "platform/api",
+        "platform/desktop",
+        "platform/server",
+        "stock-selection/api",
+        "plugins/api"
+      ]
+    },
+    "platform/ui": {
+      "description": "Platform: shared UI parts and the theme",
+      "mayUse": [
+        "platform/web",
+        "platform/api",
+        "platform/server",
+        "plugins/api"
+      ]
+    },
+    "platform/market-data": {
+      "description": "Platform: price, CPI, FX, inflation and fundamentals providers and the ticker cache",
+      "mayUse": [],
+      "mustNotReach": [
+        "*/api"
+      ]
+    },
+    "platform/desktop": {
+      "description": "Platform: the Tauri shell",
+      "mayUse": [
+        "platform/sidecar"
+      ]
+    },
+    "platform/sidecar": {
+      "description": "Platform: the frozen Python backend build",
+      "mayUse": [
+        "platform/api",
+        "plugins/cli"
+      ]
+    },
+    "plugins/host": {
+      "description": "The plug-in host: the read-only registry reader, the inventory check, the launcher, the client, the contract constants, the secrets store and the market-data provider adapter",
+      "mayUse": [
+        "platform/config-store",
+        "platform/server",
+        "platform/market-data"
+      ],
+      "mustNotReach": [
+        "plugins/cli",
+        "*/api"
+      ]
+    },
+    "plugins/api": {
+      "description": "The plug-in routes: the registry list, the health route and the credential routes",
+      "mayUse": [
+        "plugins/host",
+        "platform/config-store"
+      ]
+    },
+    "plugins/cli": {
+      "description": "The plug-in CLI, the only writer of the plug-in registry and the plug-in home",
+      "mayUse": [
+        "plugins/host",
+        "platform/config-store"
+      ]
+    },
+    "retirement/engine": {
+      "description": "Monte Carlo planning and the rent-or-buy engine",
+      "mayUse": [
+        "platform/market-data"
+      ],
+      "mustNotReach": [
+        "*/api"
+      ]
+    },
+    "retirement/api": {
+      "description": "The Retirement routes",
+      "mayUse": [
+        "retirement/engine",
+        "platform/server",
+        "platform/config-store",
+        "plugins/host",
+        "platform/market-data"
+      ]
+    },
+    "retirement/web": {
+      "description": "The Retirement tab",
+      "mayUse": [
+        "platform/ui",
+        "platform/web",
+        "retirement/api"
+      ]
+    },
+    "strategy/engine": {
+      "description": "Backtest, optimizer, clustering and returns",
+      "mayUse": [
+        "retirement/engine",
+        "platform/market-data"
+      ],
+      "mustNotReach": [
+        "*/api"
+      ]
+    },
+    "strategy/api": {
+      "description": "The Strategy routes and the Strategy provenance",
+      "mayUse": [
+        "strategy/engine",
+        "retirement/engine",
+        "platform/server",
+        "platform/config-store",
+        "platform/market-data",
+        "plugins/host"
+      ]
+    },
+    "strategy/web": {
+      "description": "The Strategy tab",
+      "mayUse": [
+        "platform/ui",
+        "platform/web",
+        "platform/api",
+        "strategy/api"
+      ]
+    },
+    "stock-selection/engine": {
+      "description": "Screening, valuation and the Stock Selection contract",
+      "mayUse": [
+        "platform/market-data"
+      ],
+      "mustNotReach": [
+        "*/api"
+      ]
+    },
+    "stock-selection/api": {
+      "description": "The Stock Selection routes",
+      "mayUse": [
+        "stock-selection/engine",
+        "platform/server",
+        "platform/config-store",
+        "platform/market-data",
+        "plugins/host"
+      ]
+    },
+    "stock-selection/web": {
+      "description": "The Stock Selection tab",
+      "mayUse": [
+        "platform/ui",
+        "platform/web",
+        "stock-selection/engine",
+        "stock-selection/api"
+      ]
+    },
+    "budget/engine": {
+      "description": "Budget catalog, deletion, promotion, config and preview",
+      "mayUse": [
+        "platform/config-store"
+      ],
+      "mustNotReach": [
+        "*/api"
+      ]
+    },
+    "networth/engine": {
+      "description": "Net Worth config validation, migration and merge",
+      "mayUse": [
+        "platform/config-store"
+      ],
+      "mustNotReach": [
+        "*/api"
+      ]
+    },
+    "budget/web": {
+      "description": "The Budget tab",
+      "mayUse": [
+        "platform/ui",
+        "platform/web",
+        "platform/api"
+      ]
+    },
+    "networth/web": {
+      "description": "The Net Worth tab",
+      "mayUse": [
+        "platform/ui",
+        "platform/web"
+      ]
+    },
+    "tax/api": {
+      "description": "The territory Tax proxy routes, which send each tax operation to the plug-in of the territory",
+      "mayUse": [
+        "plugins/host",
+        "platform/config-store"
+      ]
+    },
+    "tax/host": {
+      "description": "The meridian:tax config merge helpers that the host keeps",
+      "mayUse": [
+        "platform/config-store"
+      ],
+      "mustNotReach": [
+        "*/api"
+      ]
+    },
+    "tax/web": {
+      "description": "The territory-neutral Tax shell, which renders the typed sections of the tax plug-in",
+      "mayUse": [
+        "platform/ui",
+        "platform/web",
+        "tax/api",
+        "plugins/api"
+      ]
+    },
+    "tooling": {
+      "description": "Repository checks, release tools and build configuration"
+    },
+    "quality/tests": {
+      "description": "Backend, frontend and browser tests"
+    }
+  },
+  "owners": [
+    {
+      "path": "src/**",
+      "feature": "app/shell"
+    },
+    {
+      "path": "src/hooks/**",
+      "feature": "platform/web"
+    },
+    {
+      "path": "src/utils/**",
+      "feature": "platform/web"
+    },
+    {
+      "path": "src/lib/**",
+      "feature": "platform/web"
+    },
+    {
+      "path": "src/i18n/**",
+      "feature": "platform/web"
+    },
+    {
+      "path": "src/constants.js",
+      "feature": "platform/web"
+    },
+    {
+      "path": "src/components/**",
+      "feature": "platform/ui"
+    },
+    {
+      "path": "src/theme.js",
+      "feature": "platform/ui"
+    },
+    {
+      "path": "src/features/retirement/**",
+      "feature": "retirement/web"
+    },
+    {
+      "path": "src/features/strategy/**",
+      "feature": "strategy/web"
+    },
+    {
+      "path": "src/features/stockselection/**",
+      "feature": "stock-selection/web"
+    },
+    {
+      "path": "src/features/budget/**",
+      "feature": "budget/web"
+    },
+    {
+      "path": "src/features/networth/**",
+      "feature": "networth/web"
+    },
+    {
+      "path": "src/tax/**",
+      "feature": "tax/web"
+    },
+    {
+      "path": "server/**",
+      "feature": "platform/api"
+    },
+    {
+      "path": "server/platform/**",
+      "feature": "platform/server"
+    },
+    {
+      "path": "server/platform/status_routes.py",
+      "feature": "platform/api"
+    },
+    {
+      "path": "server/platform/data_dir.py",
+      "feature": "platform/api"
+    },
+    {
+      "path": "server/platform/user_configs.py",
+      "feature": "platform/api"
+    },
+    {
+      "path": "server/platform/market_data/routes.py",
+      "feature": "platform/api"
+    },
+    {
+      "path": "server/platform/runtime.py",
+      "feature": "platform/config-store"
+    },
+    {
+      "path": "server/platform/config_store.py",
+      "feature": "platform/config-store"
+    },
+    {
+      "path": "server/platform/iso_date.py",
+      "feature": "platform/config-store"
+    },
+    {
+      "path": "server/platform/market_data/__init__.py",
+      "feature": "platform/market-data"
+    },
+    {
+      "path": "server/platform/market_data/downloads.py",
+      "feature": "platform/market-data"
+    },
+    {
+      "path": "server/platform/market_data/access.py",
+      "feature": "platform/server"
+    },
+    {
+      "path": "server/features/retirement/**",
+      "feature": "retirement/engine"
+    },
+    {
+      "path": "server/features/retirement/routes.py",
+      "feature": "retirement/api"
+    },
+    {
+      "path": "server/features/strategy/**",
+      "feature": "strategy/engine"
+    },
+    {
+      "path": "server/features/strategy/routes.py",
+      "feature": "strategy/api"
+    },
+    {
+      "path": "server/features/strategy/provenance.py",
+      "feature": "strategy/api"
+    },
+    {
+      "path": "server/features/stock_selection/**",
+      "feature": "stock-selection/engine"
+    },
+    {
+      "path": "server/features/stock_selection/routes.py",
+      "feature": "stock-selection/api"
+    },
+    {
+      "path": "server/features/budget/**",
+      "feature": "budget/engine"
+    },
+    {
+      "path": "server/features/networth/**",
+      "feature": "networth/engine"
+    },
+    {
+      "path": "server/features/tax/**",
+      "feature": "tax/host"
+    },
+    {
+      "path": "server/features/tax/routes.py",
+      "feature": "tax/api"
+    },
+    {
+      "path": "server/platform/market_data/fx_history.py",
+      "feature": "platform/market-data"
+    },
+    {
+      "path": "server/platform/market_data/hicp_history.py",
+      "feature": "platform/market-data"
+    },
+    {
+      "path": "server/platform/market_data/provider.py",
+      "feature": "platform/market-data"
+    },
+    {
+      "path": "server/stock_selection_contract.py",
+      "feature": "stock-selection/engine"
+    },
+    {
+      "path": "server/stock_selection_identity.json",
+      "feature": "stock-selection/engine"
+    },
+    {
+      "path": "server/plugins/**",
+      "feature": "plugins/host"
+    },
+    {
+      "path": "server/plugins/routes.py",
+      "feature": "plugins/api"
+    },
+    {
+      "path": "server/plugins/cli.py",
+      "feature": "plugins/cli"
+    },
+    {
+      "path": "server/plugins/__main__.py",
+      "feature": "plugins/cli"
+    },
+    {
+      "path": "src-tauri/**",
+      "feature": "platform/desktop"
+    },
+    {
+      "path": "desktop/**",
+      "feature": "platform/sidecar"
+    },
+    {
+      "path": "desktop/fixture_plugin/**",
+      "feature": "quality/tests"
+    },
+    {
+      "path": "tools/**",
+      "feature": "tooling"
+    },
+    {
+      "path": "*.config.js",
+      "feature": "tooling"
+    },
+    {
+      "path": "tools/generate_stock_selection_identity.py",
+      "feature": "stock-selection/engine"
+    },
+    {
+      "path": "conftest.py",
+      "feature": "quality/tests"
+    },
+    {
+      "path": "tests/**",
+      "feature": "quality/tests"
+    },
+    {
+      "path": "server/tests/**",
+      "feature": "quality/tests"
+    },
+    {
+      "path": "src/__tests__/**",
+      "feature": "quality/tests"
+    },
+    {
+      "path": "server/**/tests/**",
+      "feature": "quality/tests"
+    },
+    {
+      "path": "server/**/tests_live/**",
+      "feature": "quality/tests"
+    }
+  ],
+  "extract": [
+    {
+      "tool": "scan",
+      "files": [
+        "**/*.js",
+        "**/*.jsx",
+        "**/*.mjs",
+        "**/*.py"
+      ],
+      "roots": [
+        ""
+      ]
+    },
+    {
+      "tool": "declared",
+      "files": [
+        "src-tauri/**/*.rs"
+      ]
+    }
+  ],
+  "declared": [
+    {
+      "from": "src-tauri/src/lib.rs",
+      "to": "desktop/backend_entry.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/lib/backend.js",
+      "to": "server/platform/status_routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/App.jsx",
+      "to": "server/platform/data_dir.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/budget/BudgetTab.jsx",
+      "to": "server/platform/user_configs.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/components/ui/ApiKeyModal.jsx",
+      "to": "server/plugins/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/components/ui/DataDirModal.jsx",
+      "to": "server/platform/data_dir.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/hooks/useConfigSync.jsx",
+      "to": "server/platform/user_configs.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/hooks/useConfigSync.jsx",
+      "to": "server/platform/data_dir.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/hooks/usePluginCredentialStatus.js",
+      "to": "server/plugins/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/strategy/ExploreSidebar.jsx",
+      "to": "server/features/strategy/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/strategy/MarginRateControl.jsx",
+      "to": "server/platform/market_data/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/strategy/PortfolioTab.jsx",
+      "to": "server/features/strategy/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/retirement/RetirementContent.jsx",
+      "to": "server/features/retirement/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/retirement/RetirementTab.jsx",
+      "to": "server/features/retirement/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/retirement/ScenarioCompare.jsx",
+      "to": "server/features/retirement/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/stockselection/StockSelectionTab.jsx",
+      "to": "server/features/stock_selection/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/stockselection/useTickerValidation.js",
+      "to": "server/features/stock_selection/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/tax/useTaxTerritory.js",
+      "to": "server/features/tax/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/tax/useTaxTerritory.js",
+      "to": "server/plugins/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/tax/views/ReferenceView.jsx",
+      "to": "server/features/tax/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/utils/fetchFxRate.js",
+      "to": "server/platform/market_data/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/utils/tickerValidation.js",
+      "to": "server/features/stock_selection/routes.py",
+      "kind": "link"
+    },
+    {
+      "from": "src/lib/backend.js",
+      "to": "src-tauri/src/lib.rs",
+      "kind": "link"
+    },
+    {
+      "from": "src/features/stockselection/stockSelectionIdentity.generated.js",
+      "to": "server/stock_selection_identity.json",
+      "kind": "generates"
+    },
+    {
+      "from": "src/features/stockselection/stockSelectionIdentity.generated.js",
+      "to": "tools/generate_stock_selection_identity.py",
+      "kind": "generates"
+    },
+    {
+      "from": "src/utils/pluginRegistry.js",
+      "to": "server/plugins/routes.py",
+      "kind": "link"
+    }
+  ]
+}

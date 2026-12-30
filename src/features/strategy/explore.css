@@ -1,0 +1,8 @@
+.explore-branch {
+  outline: none;
+}
+
+.explore-branch:focus-visible {
+  stroke: var(--explore-focus);
+  stroke-width: 2;
+}

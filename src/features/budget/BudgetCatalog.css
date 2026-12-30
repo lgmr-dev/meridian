@@ -1,0 +1,47 @@
+.budget-catalog-controls button:focus-visible,
+.budget-catalog-controls select:focus-visible,
+.budget-catalog-controls input:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .budget-catalog-controls button,
+  .budget-catalog-controls select,
+  .budget-catalog-controls input[type="search"] {
+    min-height: 44px !important;
+  }
+}
+.budget-summary-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.budget-summary-cards.has-projection {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.budget-summary-card .stat-card-label {
+  min-height: 36px;
+  line-height: 18px;
+}
+.budget-summary-reserved {
+  display: none;
+}
+@container (max-width: 760px) {
+  .budget-summary-cards,
+  .budget-summary-cards.has-projection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+  }
+  .budget-summary-reserved {
+    display: block;
+  }
+  .budget-summary-card .stat-card-label {
+    min-height: 54px;
+  }
+}
+@container (max-width: 240px) {
+  .budget-summary-cards,
+  .budget-summary-cards.has-projection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

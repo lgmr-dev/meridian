@@ -1,0 +1,192 @@
+name: Desktop macOS build gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-macos-app:
+    name: desktop-macos-app
+    if: github.event_name != 'push'
+    permissions:
+      contents: read
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps: &macos_steps
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Relevant changes? (in-job filter — required checks must always report)
+        id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            git fetch --no-tags --depth=300 origin "$base" 2>/dev/null || true
+            changed="$( { git diff --name-only "$base"...HEAD 2>/dev/null || git diff --name-only "$base" HEAD 2>/dev/null; } || true )"
+          else
+            changed="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
+          fi
+          PATTERN='^(server/|src-tauri/|rust-toolchain\.toml|desktop/|src/|index\.html|\.env\.desktop|requirements(-dev)?\.(lock|txt)|package\.json|package-lock\.json|Makefile$|Makefile\.desktop|vite\.config|\.nvmrc|\.python-version|\.github/workflows/desktop-macos\.yml)'
+          if [ -n "$changed" ] && ! grep -qE "$PATTERN" <<<"$changed"; then
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "→ no desktop-relevant changes; skipping build, reporting success."
+          else
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "→ desktop-relevant (or undetermined) changes; running the build gate."
+          fi
+
+      - name: Set up Python
+        if: steps.filter.outputs.relevant == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        if: steps.filter.outputs.relevant == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install the pinned Rust toolchain and Tauri CLI
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        env:
+          TAURI_CLI_SHA256: bfe1db27714f49c47ae1d8566e1029ede843ae7aac361fe8c0ba3a4bfc21d877
+        run: |
+          set -euo pipefail
+          rust_pin="$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' rust-toolchain.toml)"
+          rustup toolchain install "$rust_pin" --profile minimal
+          tauri_pin="$(tr -d '[:space:]' < desktop/tauri-cli.version)"
+          archive="$RUNNER_TEMP/cargo-tauri.zip"
+          curl -fsSL "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v${tauri_pin}/cargo-tauri-aarch64-apple-darwin.zip" -o "$archive"
+          printf '%s  %s\n' "$TAURI_CLI_SHA256" "$archive" | shasum -a 256 -c -
+          mkdir -p "$HOME/.cargo/bin"
+          unzip -oq "$archive" cargo-tauri -d "$HOME/.cargo/bin"
+          chmod +x "$HOME/.cargo/bin/cargo-tauri"
+
+      - name: Preflight — runner contract
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "$(uname -s)/$(uname -m)" = "Darwin/arm64" ] || { echo "::error::runner is not macOS arm64"; exit 1; }
+          py_pin_minor="$(cut -d. -f1,2 < .python-version)"
+          have_py="$(python3.12 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          [ "$have_py" = "$py_pin_minor" ] || { echo "::error::python $have_py != pin $py_pin_minor"; exit 1; }
+          have_node="$(node --version)"
+          [ "$have_node" = "v$(cat .nvmrc)" ] || { echo "::error::node $have_node != .nvmrc"; exit 1; }
+          rust_pin="$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' rust-toolchain.toml)"
+          have_rust="$(rustc --version | cut -d' ' -f2)"
+          [ "$have_rust" = "$rust_pin" ] || { echo "::error::rust $have_rust != pin $rust_pin"; exit 1; }
+          tauri_pin="$(tr -d '[:space:]' < desktop/tauri-cli.version)"
+          [ "$("$HOME/.cargo/bin/cargo-tauri" --version)" = "tauri-cli $tauri_pin" ] || { echo "::error::cargo-tauri is not $tauri_pin"; exit 1; }
+          runner_user="$(id -un)"
+          console_user="$(stat -f%Su /dev/console)"
+          [ "$console_user" = "$runner_user" ] || { echo "::error::the launch smoke needs '$runner_user' as the console user, not '$console_user'"; exit 1; }
+          echo "Preflight OK: macOS arm64, python $have_py, node $have_node, rust $rust_pin, cargo-tauri $tauri_pin."
+
+      - name: Install locked deps (pip --require-hashes + npm ci)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .venv-desktop
+          python3.12 -m venv .venv-desktop
+          ./.venv-desktop/bin/pip install --quiet --require-hashes -r requirements.lock
+          npm ci
+
+      - name: Build + smoke the macOS one-folder backend (/health/deep on a free port)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf src-tauri/binaries desktop/dist desktop/build
+          PATH="$PWD/.venv-desktop/bin:$HOME/.cargo/bin:$PATH" bash desktop/build-backend.sh
+          PYTHON_BIN=python3.12 bash desktop/smoke-macos-backend.sh
+
+      - name: Build the macOS .app (cargo tauri build --bundles app)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        env:
+          VITE_API_URL: http://127.0.0.1:18321
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo tauri build --bundles app
+
+      - name: Assert the .app bundle (exists + executable + bundled sidecar)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP=""
+          for cand in src-tauri/target/release/bundle/macos/Meridian.app \
+                      src-tauri/target/*/release/bundle/macos/Meridian.app; do
+            [ -d "$cand" ] && { APP="$cand"; break; }
+          done
+          if [ -z "$APP" ]; then
+            echo "::error::Meridian.app not produced"
+            find src-tauri/target -maxdepth 5 -name '*.app' 2>/dev/null || true
+            exit 1
+          fi
+          [ -x "$APP/Contents/MacOS/meridian" ] || { echo "::error::app executable missing"; exit 1; }
+          [ -x "$APP/Contents/MacOS/meridian-backend" ] || { echo "::error::bundled backend launcher missing"; exit 1; }
+          [ -x "$APP/Contents/Resources/meridian-backend-bundle/meridian-backend" ] || { echo "::error::bundled one-folder backend payload missing"; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo ".app OK: $APP"
+
+      - name: Ad-hoc sign and verify the .app bundle
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          xattr -cr "$APP"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict --verbose=4 "$APP"
+
+      - name: Launch-smoke the .app (launches + spawns a HEALTHY sidecar)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATH="$PWD/.venv-desktop/bin:$PATH" PYTHON_BIN=python3.12 bash desktop/smoke-macos-app.sh "$APP"
+
+      - name: Package the smoked .app for download
+        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p desktop/release-artifacts
+          asset="desktop/release-artifacts/Meridian-${GITHUB_SHA:0:12}-macos-arm64.app.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$asset"
+          (cd desktop/release-artifacts && shasum -a 256 "$(basename "$asset")" > "$(basename "$asset").sha256")
+          echo "Packaged smoked app artifact: $asset"
+
+      - name: Publish smoked .app to the exact-commit private prerelease
+        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: python3.12 tools/publish_private_release.py desktop/release-artifacts/*
+
+  desktop-macos-main:
+    name: desktop-macos-main
+    if: "false"
+    permissions:
+      contents: write
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps: *macos_steps

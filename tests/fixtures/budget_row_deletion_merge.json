@@ -1,0 +1,60 @@
+[
+  {
+    "name": "microsecond deletion wins while all transaction identities survive",
+    "current": {
+      "item-a": {
+        "kind": "item",
+        "alias": "Earlier alias",
+        "deletedAt": "2000-01-01T00:00:00.000001Z",
+        "transactionIds": ["b", "😀"]
+      },
+      "group-a": { "kind": "group", "deletedAt": "2000-01-01T00:00:00.000001Z" }
+    },
+    "incoming": {
+      "item-a": {
+        "kind": "item",
+        "alias": "Later alias",
+        "deletedAt": "2000-01-01T00:00:00.000002Z",
+        "transactionIds": ["a", "\ue000"]
+      }
+    },
+    "expected": {
+      "item-a": {
+        "kind": "item",
+        "alias": "Later alias",
+        "deletedAt": "2000-01-01T00:00:00.000002Z",
+        "transactionIds": ["😀", "\ue000", "a", "b"]
+      },
+      "group-a": { "kind": "group", "deletedAt": "2000-01-01T00:00:00.000001Z" }
+    }
+  },
+  {
+    "name": "equal deletion clocks use canonical content tie without losing identities",
+    "current": {
+      "item-a": {
+        "kind": "item",
+        "alias": "Alpha",
+        "deletedAt": "2000-01-01T00:00:00Z",
+        "transactionIds": ["tx-2"]
+      }
+    },
+    "incoming": {
+      "item-a": {
+        "kind": "item",
+        "alias": "Zulu",
+        "deletedAt": "2000-01-01T00:00:00Z",
+        "transactionIds": ["tx-1", "tx-2"]
+      },
+      "category-b": { "kind": "category", "deletedAt": "2000-01-01T00:00:00Z" }
+    },
+    "expected": {
+      "item-a": {
+        "kind": "item",
+        "alias": "Zulu",
+        "deletedAt": "2000-01-01T00:00:00Z",
+        "transactionIds": ["tx-1", "tx-2"]
+      },
+      "category-b": { "kind": "category", "deletedAt": "2000-01-01T00:00:00Z" }
+    }
+  }
+]

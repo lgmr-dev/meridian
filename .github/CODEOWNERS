@@ -1,0 +1,40 @@
+/.github/** @luisgui1757
+/docs/security/** @luisgui1757
+/docs/ci/** @luisgui1757
+
+/renovate.json @luisgui1757
+/package.json @luisgui1757
+/package-lock.json @luisgui1757
+requirements*.txt @luisgui1757
+requirements*.lock @luisgui1757
+/Dockerfile* @luisgui1757
+/compose.yaml @luisgui1757
+/.devcontainer/** @luisgui1757
+/src-tauri/Cargo.toml @luisgui1757
+/src-tauri/Cargo.lock @luisgui1757
+/rust-toolchain.toml @luisgui1757
+
+/AGENTS.md @luisgui1757
+/CLAUDE.md @luisgui1757
+/CONTRIBUTING.md @luisgui1757
+/LICENSE @luisgui1757
+/DCO @luisgui1757
+/SECURITY.md @luisgui1757
+
+/featuremap.json @luisgui1757
+/featuremap.baseline.json @luisgui1757
+
+/server/** @luisgui1757
+/src/** @luisgui1757
+/src-tauri/** @luisgui1757
+/desktop/** @luisgui1757
+/tools/** @luisgui1757
+/tests/** @luisgui1757
+
+/server/api.py @luisgui1757
+/server/platform/** @luisgui1757
+/server/features/** @luisgui1757
+/src/tax/** @luisgui1757
+/src/hooks/** @luisgui1757
+/src/**/use*Config.js @luisgui1757
+/src/**/use*Config.jsx @luisgui1757

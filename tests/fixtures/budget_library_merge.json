@@ -1,0 +1,90 @@
+{
+  "current": {
+    "version": 1,
+    "definitions": [
+      {
+        "id": "custom:a",
+        "kind": "item",
+        "name": "Older",
+        "updatedAt": "2000-01-01T00:00:00.000001Z"
+      },
+      {
+        "id": "custom:retired",
+        "kind": "category",
+        "name": "Archived",
+        "retired": true,
+        "updatedAt": "2000-01-03T00:00:00.000Z"
+      },
+      {
+        "id": "custom:tie",
+        "kind": "item",
+        "name": "Zebra",
+        "updatedAt": "2000-01-02T00:00:00.000Z"
+      },
+      {
+        "id": "custom:micro",
+        "kind": "item",
+        "name": "Newer microsecond",
+        "updatedAt": "2000-01-02T00:00:00.000002Z"
+      }
+    ]
+  },
+  "incoming": {
+    "version": 1,
+    "definitions": [
+      {
+        "id": "custom:b",
+        "kind": "group",
+        "name": "Expense plan",
+        "type": "expense",
+        "updatedAt": "2000-01-01T00:00:00.000Z"
+      },
+      {
+        "id": "custom:retired",
+        "kind": "category",
+        "name": "Archived",
+        "retired": false,
+        "updatedAt": "2000-01-02T00:00:00.000Z"
+      },
+      { "id": "custom:tie", "kind": "item", "name": "😀", "updatedAt": "2000-01-02T00:00:00.000Z" },
+      {
+        "id": "custom:micro",
+        "kind": "item",
+        "name": "Older microsecond",
+        "updatedAt": "2000-01-02T00:00:00.000001Z"
+      }
+    ]
+  },
+  "expected": {
+    "version": 1,
+    "definitions": [
+      {
+        "id": "custom:a",
+        "kind": "item",
+        "name": "Older",
+        "updatedAt": "2000-01-01T00:00:00.000001Z"
+      },
+      {
+        "id": "custom:b",
+        "kind": "group",
+        "name": "Expense plan",
+        "type": "expense",
+        "updatedAt": "2000-01-01T00:00:00.000Z"
+      },
+      {
+        "id": "custom:micro",
+        "kind": "item",
+        "name": "Newer microsecond",
+        "updatedAt": "2000-01-02T00:00:00.000002Z"
+      },
+      {
+        "id": "custom:retired",
+        "kind": "category",
+        "name": "Archived",
+        "retired": true,
+        "updatedAt": "2000-01-03T00:00:00.000Z"
+      },
+      { "id": "custom:tie", "kind": "item", "name": "😀", "updatedAt": "2000-01-02T00:00:00.000Z" }
+    ]
+  }
+}

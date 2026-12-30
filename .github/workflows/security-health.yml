@@ -1,0 +1,168 @@
+name: Security health
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-health
+  cancel-in-progress: false
+
+jobs:
+  secrets:
+    name: secrets-history
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Scan complete history
+        run: bash tools/security-gate.sh secrets
+
+  privacy:
+    name: privacy-tree-and-history
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      DECODE: 'import json, sys; [print(*filter(None, json.loads(line)[2:]), sep="\n") for line in sys.stdin]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - run: bash tools/security-gate.sh privacy-history
+      - name: Scan each commit for private markers
+        if: ${{ !cancelled() }}
+        env:
+          PUBLICATION_GATE_INPUTS: ${{ secrets.PUBLICATION_GATE_INPUTS }}
+        run: |
+          root="$(git rev-list --max-parents=0 HEAD)"
+          git show -s --format='%an%n%ae%n%cn%n%ce%n%B' "$root" | bash tools/publication-gate/run-ci.sh python3 --text
+          PUBLICATION_GATE_REF="$root" bash tools/publication-gate/run-ci.sh python3
+          PUBLICATION_GATE_BASE="$root" bash tools/publication-gate/run-ci.sh python3
+      - name: Read the texts of people on GitHub
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviews="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=all&sort=updated&direction=desc&per_page=100" -q '.[] | "pulls/\(.number)/reviews"')"
+          for path in issues issues/comments pulls/comments comments labels milestones releases $reviews; do
+            gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/$path" -f state=all -f per_page=100 \
+              -q '.[] | select(.user.type != "Bot") | [.user.login // "", .html_url // .url, .name, .title, .body, .description]'
+          done >"$RUNNER_TEMP/records"
+          python3 -c "$DECODE" <"$RUNNER_TEMP/records" >"$RUNNER_TEMP/texts"
+          { grep -E '^\["(luisgui1757)?",' "$RUNNER_TEMP/records" || [ $? = 1 ]; } | python3 -c "$DECODE" >"$RUNNER_TEMP/maintainer-texts"
+      - name: Audit the texts
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/privacy_audit.py --text --fail-on findings <"$RUNNER_TEMP/texts" && exit
+          status=0
+          while IFS= read -r record; do
+            python3 -c "$DECODE" <<<"$record" | python3 tools/privacy_audit.py --text --fail-on findings >/dev/null && continue
+            python3 -c 'import json, sys; print("Finding in", json.load(sys.stdin)[1])' <<<"$record"
+            status=1
+          done <"$RUNNER_TEMP/records"
+          exit "$status"
+      - name: Scan the texts of the maintainers for private markers
+        if: ${{ !cancelled() }}
+        env:
+          PUBLICATION_GATE_INPUTS: ${{ secrets.PUBLICATION_GATE_INPUTS }}
+        run: bash tools/publication-gate/run-ci.sh python3 --text <"$RUNNER_TEMP/maintainer-texts"
+
+  dependency-vulnerabilities:
+    name: dependency-vulnerabilities
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: OSV scan and reviewed ratchet
+        run: bash tools/security-gate.sh vulnerabilities
+
+  sast:
+    name: sast
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Semgrep and reviewed ratchet
+        run: bash tools/security-gate.sh sast
+
+  workflows:
+    name: workflow-security
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Run pinned zizmor binary
+        run: bash tools/security-gate.sh workflows
+
+  sbom:
+    name: sbom
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Generate CycloneDX SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="1.45.1"
+          sha256="20c84195e24927f50a3b2269946be51f4c4abc9d2f145fee7388b4199149f716"
+          archive="$RUNNER_TEMP/syft.tgz"
+          curl -fsSL "https://github.com/anchore/syft/releases/download/v${version}/syft_${version}_linux_amd64.tar.gz" -o "$archive"
+          printf '%s  %s\n' "$sha256" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" syft
+          "$RUNNER_TEMP/syft" scan dir:. -o cyclonedx-json="$RUNNER_TEMP/sbom.cyclonedx.json"
+          python3.12 tools/check_cyclonedx_sbom.py "$RUNNER_TEMP/sbom.cyclonedx.json"
+          sha256sum "$RUNNER_TEMP/sbom.cyclonedx.json"
+
+  cold-build:
+    name: cold-build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker build --pull -f Dockerfile.toolchain -t meridian-ci-toolchain:security .
+      - name: Run full gate in fresh container
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp/meridian-home \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            meridian-ci-toolchain:security \
+            bash -lc 'make install-locked && make ci'

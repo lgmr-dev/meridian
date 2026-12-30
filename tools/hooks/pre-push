@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+gate_inputs="$(git config --type=path --get meridian.publicationGateInputs || true)"
+remote_main="$(git ls-remote "$2" refs/heads/main | cut -f1)"
+main_roots=""
+if [[ -n "$remote_main" ]]; then
+  git cat-file -e "$remote_main^{commit}" 2>/dev/null || git fetch -q --no-write-fetch-head "$2" refs/heads/main
+  main_roots="$(git rev-list --max-parents=0 "$remote_main")"
+fi
+
+while read -r _ local_sha remote_ref _; do
+  if [[ "$remote_ref" == *@* ]]; then
+    echo "pre-push: a pushed ref name contains '@'. It can hold a mail address." >&2
+    exit 1
+  fi
+  [[ "$local_sha" =~ ^0+$ ]] && continue
+  printf '%s\n' "$remote_ref" | python3 tools/privacy_audit.py --text --fail-on findings >/dev/null || {
+    echo "pre-push: a pushed ref name holds private data, such as an account number." >&2
+    exit 1
+  }
+  pushed_roots="$(git rev-list --max-parents=0 "$local_sha")"
+  if [[ -n "$main_roots" ]] && grep -qvxF "$main_roots" <<<"$pushed_roots"; then
+    echo "pre-push: ${local_sha:0:12} has a different root commit than main of the remote. It can hold private history." >&2
+    exit 1
+  fi
+  report="$(python3 tools/privacy_audit.py --commits "$local_sha ${remote_main:+^$remote_main}" --fail-on findings)" || {
+    printf '%s\n' "$report" >&2
+    exit 1
+  }
+  if [[ -n "$gate_inputs" ]]; then
+    python3 tools/publication-gate/publication_gate.py tree --inputs "$gate_inputs" \
+      --rev "$local_sha" --ref-name "$remote_ref" ${remote_main:+--base "$remote_main"} >&2
+  fi
+done

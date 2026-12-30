@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  publication-gate:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan the tree and each new commit
+        env:
+          PUBLICATION_GATE_INPUTS: ${{ secrets.PUBLICATION_GATE_INPUTS }}
+          PUBLICATION_GATE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash tools/publication-gate/run-ci.sh python3
+
+  ci:
+    name: ci
+    needs: publication-gate
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - name: Stop after a failed publication gate
+        if: needs.publication-gate.result != 'success' && needs.publication-gate.result != 'skipped'
+        run: exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Assert the runner contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "$(uname -s)/$(uname -m)" = "Linux/x86_64" ] || { echo "::error::runner is not Linux x86_64"; exit 1; }
+          for bin in docker make git curl tar sha256sum python3.12; do
+            command -v "$bin" >/dev/null || { echo "::error::required runner tool '$bin' is missing"; exit 1; }
+          done
+          docker info >/dev/null || { echo "::error::Docker daemon is not reachable"; exit 1; }
+          docker compose version >/dev/null || { echo "::error::Docker Compose plugin is missing"; exit 1; }
+          echo "feature map base: $(git merge-base HEAD origin/main)"
+
+      - name: Privacy of the new commits
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          range="$HEAD"
+          if [[ "$BASE" =~ [1-9a-f] ]]; then range+=" ^$BASE"; fi
+          bash tools/security-gate.sh privacy-commits "$range"
+
+      - name: Build the toolchain image
+        run: docker build --file Dockerfile.toolchain --tag meridian-ci-toolchain:local .
+
+      - name: Canonical PR-ready gate
+        run: make pr-ready

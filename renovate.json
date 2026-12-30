@@ -1,0 +1,111 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "configMigration": true,
+  "dependencyDashboard": {
+    "enabled": true,
+    "osvVulnerabilitySummary": "unresolved"
+  },
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 2,
+  "automerge": false,
+  "labels": ["dependencies"],
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security", "dependencies"],
+    "dependencyDashboardApproval": false
+  },
+  "osvVulnerabilityAlerts": true,
+  "enabledManagers": [
+    "npm",
+    "pip-compile",
+    "cargo",
+    "github-actions",
+    "dockerfile",
+    "docker-compose",
+    "devcontainer"
+  ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.venv/**",
+    ".claude/worktrees/**",
+    "**/build/**",
+    "**/target/**",
+    "**/.container-data/**",
+    "**/__pycache__/**",
+    "**/.pytest_cache/**",
+    "**/.ruff_cache/**",
+    ".meridian-playwright-profile/**",
+    ".meridian/**"
+  ],
+  "pip-compile": {
+    "managerFilePatterns": ["/(^|/)requirements(-dev)?\\.lock$/"]
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"],
+    "commitMessageAction": "Refresh",
+    "commitMessageTopic": "lock files"
+  },
+  "packageRules": [
+    {
+      "description": "Require maintainer approval from the Dependency Dashboard before major updates create PRs.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Block standalone Python Docker base updates; runtime upgrades must update .python-version, locks, and runner provisioning together.",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["Dockerfile.toolchain"],
+      "matchPackageNames": ["python"],
+      "enabled": false
+    },
+    {
+      "description": "Group non-major JavaScript development tooling updates.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm devDependencies (non-major)"
+    },
+    {
+      "description": "Keep the React runtime pair in lockstep.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["react", "react-dom"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "React runtime (non-major)"
+    },
+    {
+      "description": "Keep the Tauri JavaScript and Rust surface moving as one reviewed stack.",
+      "matchPackageNames": [
+        "@tauri-apps/api",
+        "@tauri-apps/plugin-dialog",
+        "tauri",
+        "tauri-build",
+        "tauri-codegen",
+        "tauri-macros",
+        "tauri-plugin",
+        "tauri-plugin-dialog",
+        "tauri-plugin-fs",
+        "tauri-plugin-shell",
+        "tauri-runtime",
+        "tauri-runtime-wry",
+        "tauri-utils",
+        "muda",
+        "tao",
+        "tray-icon",
+        "wry"
+      ],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Tauri stack (non-major)"
+    },
+    {
+      "description": "Group non-major GitHub Actions maintenance updates.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "GitHub Actions (non-major)"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Python tests monkeypatch fetch_* helpers on the api module; those fixture target names are not API keys."
+condition = "AND"
+paths = ['''(^|/)tests/.*\.py$''']
+regexTarget = "match"
+regexes = ['''\bapi\s*,\s*["']fetch_[A-Za-z0-9_]+["']''']
+
+[[allowlists]]
+description = "desktop/strategy-source-manifest.json holds only SHA-256 digests of repository source files (Strategy source identity for frozen builds); the 64-hex values are content hashes, not credentials."
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^desktop/strategy-source-manifest\.json$''']
+regexes = ['''^[0-9a-f]{64}$''']

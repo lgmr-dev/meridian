@@ -1,0 +1,11 @@
+services:
+  meridian:
+    network_mode: host
+    ports: !override []
+    environment:
+      VITE_HOST: 127.0.0.1
+      VITE_API_PROXY_TARGET: http://127.0.0.1:${API_PORT:-8000}
+    command:
+      - bash
+      - -lc
+      - make install-locked && npm run dev:ui -- --host "$$VITE_HOST" --port "$$VITE_PORT" --strictPort

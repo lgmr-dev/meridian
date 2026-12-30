@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "surfaces": {
+    "build": {
+      "allowed": {},
+      "command": "make build"
+    },
+    "check": {
+      "allowed": {
+        "eslint|src/features/networth/AccountDetail.jsx|1026:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCollapsedClasses'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/AccountDetail.jsx|598:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setHoldingSort'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/AccountDetail.jsx|613:5|no-unused-vars|'upd' is assigned a value but never used": 1,
+        "eslint|src/features/networth/AccountDetail.jsx|620:9|react-hooks/exhaustive-deps|The 'availableAssetClasses' logical expression could make the dependencies of useMemo Hook (at line 1156) change on every render. To fix this, wrap the initialization of 'availableAssetClasses' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/AccountDetail.jsx|662:9|react-hooks/exhaustive-deps|The 'snapFx' logical expression could make the dependencies of useCallback Hook (at line 768) change on every render. To fix this, wrap the initialization of 'snapFx' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/AccountDetail.jsx|675:9|react-hooks/exhaustive-deps|The 'classes' conditional could make the dependencies of useMemo Hook (at line 709) change on every render. To fix this, wrap the initialization of 'classes' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/AccountDetail.jsx|675:9|react-hooks/exhaustive-deps|The 'classes' conditional could make the dependencies of useMemo Hook (at line 820) change on every render. To fix this, wrap the initialization of 'classes' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|1615:5|no-unused-vars|'updateSnapshot' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|1616:5|no-unused-vars|'deleteSnapshot' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|1621:5|no-unused-vars|'updateAccount' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|1622:5|no-unused-vars|'removeAccount' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|1623:5|no-unused-vars|'updateAccountTags' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|1626:5|no-unused-vars|'recomputeTotals' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|298:5|react-hooks/exhaustive-deps|React Hook useMemo has a missing dependency: 'tableLayout'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|324:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'tableLayout'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|3328:9|react-hooks/exhaustive-deps|The 'groupTagWeights' logical expression could make the dependencies of useCallback Hook (at line 3856) change on every render. To fix this, wrap the initialization of 'groupTagWeights' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|3396:10|no-unused-vars|'draggingPerson' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|6090:3|no-unused-vars|'availableTags' is defined but never used. Allowed unused args must match /^_/u": 1,
+        "eslint|src/features/networth/NetWorthContent.jsx|6315:9|no-unused-vars|'hasAnyTags' is assigned a value but never used": 1,
+        "eslint|src/features/networth/NetWorthTab.jsx|64:9|react-hooks/exhaustive-deps|The 'displayCurrencies' logical expression could make the dependencies of useMemo Hook (at line 124) change on every render. To fix this, wrap the initialization of 'displayCurrencies' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/NetWorthTab.jsx|64:9|react-hooks/exhaustive-deps|The 'displayCurrencies' logical expression could make the dependencies of useMemo Hook (at line 74) change on every render. To fix this, wrap the initialization of 'displayCurrencies' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/NetWorthTab.jsx|64:9|react-hooks/exhaustive-deps|The 'displayCurrencies' logical expression could make the dependencies of useMemo Hook (at line 97) change on every render. To fix this, wrap the initialization of 'displayCurrencies' in its own useMemo() Hook": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2570:6|react-hooks/exhaustive-deps|React Hook useMemo has missing dependencies: 'persisted.availableAssetClasses', 'persisted.availableTags', 'persisted.groupSplits', 'persisted.groupTagWeights', 'persisted.owners', 'persisted.schemaVersion', 'persisted.snapshots', and 'setPersisted'. Either include them or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2608:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2669:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2708:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2755:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2781:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2820:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2838:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2862:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2903:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2923:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|2982:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3036:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3049:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3084:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3142:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3153:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3166:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3178:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3189:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3231:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3264:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3335:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3384:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3398:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3418:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3443:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3495:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3543:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3626:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3655:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3692:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3727:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3757:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3792:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3806:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3827:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|3842:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|4199:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|4359:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|4490:5|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1,
+        "eslint|src/features/networth/useNetWorthConfig.js|4521:6|react-hooks/exhaustive-deps|React Hook useCallback has a missing dependency: 'setCfg'. Either include it or remove the dependency array": 1
+      },
+      "command": "make check"
+    },
+    "smoke": {
+      "allowed": {},
+      "command": "make smoke"
+    },
+    "test-be": {
+      "allowed": {
+        "python|.venv/lib/python<version>/site-packages/fastapi/testclient.py|1|StarletteDeprecationWarning|Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.": 1
+      },
+      "command": "make test-be"
+    },
+    "test-fe": {
+      "allowed": {},
+      "command": "make test-fe"
+    }
+  }
+}

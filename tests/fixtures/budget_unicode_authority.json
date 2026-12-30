@@ -1,0 +1,7 @@
+{
+  "createdAt": "2000-01-01T00:00:00.000Z",
+  "cases": [
+    { "left": "\ue000", "right": "\ud83d\ude00", "winner": "\ue000" },
+    { "left": "year-\ue000", "right": "year-\ud800\udc00", "winner": "year-\ue000" }
+  ]
+}

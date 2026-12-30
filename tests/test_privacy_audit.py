@@ -1,0 +1,914 @@
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from importlib import util
+from pathlib import Path
+
+import pytest
+
+from server.platform.user_configs import _PERSISTED_KEYS
+from tools.seed_demo_data import demo_configs
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_tool():
+    path = ROOT / "tools" / "privacy_audit.py"
+    spec = util.spec_from_file_location("privacy_audit", path)
+    module = util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+
+def _commit(repo: Path, message: str) -> None:
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=" + ("privacy-audit" + "@meridian-test.invalid"),
+            "-c",
+            "user.name=Privacy Audit Test",
+            "commit",
+            "-m",
+            message,
+        ],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_redact_text_removes_sensitive_values():
+    tool = _load_tool()
+    token = "ghp_" + ("A" * 36)
+    email = "person" + "@example.com"
+    drive_marker = "Google" + "Drive-"
+    data_suffix = "My Drive/" + "Meridian/data"
+    local_path = "/Users/" + "alice/Library/CloudStorage/" + drive_marker + email + "/" + data_suffix
+
+    redacted = tool.redact_text(f"api_key={token} email={email} path={local_path}")
+
+    assert token not in redacted
+    assert email not in redacted
+    assert local_path not in redacted
+    assert "<redacted>" in redacted
+    assert "<email>" in redacted
+    assert "/Users/<user>" in redacted
+    assert tool.redact_text("src-tauri/icons/128x128@2x.png") == "src-tauri/icons/128x128@2x.png"
+    assert tool.redact_text("public/logo@2x.png") == "public/logo@2x.png"
+    for domain in ("2x.png-example.org", "2x.png.example.org"):
+        assert tool.redact_text("person@" + domain) == "<email>"
+
+
+def test_local_secret_config_allowlist_only_suppresses_reviewed_basenames():
+    tool = _load_tool()
+
+    allowed_paths = [".env.example", ".env.desktop", "config/.env.example", "desktop/.env.desktop"]
+    secret_paths = [".env", ".env.local", ".secrets.json", ".meridian" + ".json", "Makefile.local"]
+
+    for path in allowed_paths:
+        findings = tool._path_findings(surface="HEAD", path=path)
+
+        assert not any(finding.category == "local_secret_config" for finding in findings)
+
+    for path in secret_paths:
+        findings = tool._path_findings(surface="HEAD", path=path)
+
+        assert any(finding.category == "local_secret_config" for finding in findings)
+
+
+def test_public_synthetic_and_generated_surfaces_are_not_findings():
+    tool = _load_tool()
+
+    assert not tool._path_findings(surface="HEAD", path="data/samples/README.md")
+    assert not tool._path_findings(surface="HEAD", path="src-tauri/icons/icon.png")
+    assert not tool._path_findings(surface="HEAD", path="server/features/budget/catalog.py")
+
+    content = b"email=broker@example.com\npath=/Users/example/work/meridian\n"
+    assert not tool._content_findings(surface="HEAD", path="tests/synthetic.py", data=content)
+
+
+def test_nested_generated_build_outputs_are_inventoried_without_content_scanning():
+    tool = _load_tool()
+
+    for path in (
+        ".venv/lib/python3.12/site-packages/package.py",
+        ".venv-desktop/lib/python3.12/site-packages/package.py",
+        "src-tauri/target/debug/build/output",
+        "src-tauri/binaries/meridian-backend-aarch64-apple-darwin",
+        "desktop/build/backend/analysis.toc",
+        "desktop/dist/meridian-backend/_internal/runtime.bin",
+    ):
+        assert tool._should_skip_content(path)
+
+    for path in (
+        "src-tauri/target/debug/build/output",
+        "src-tauri/binaries/meridian-backend-aarch64-apple-darwin",
+        "desktop/build/backend/analysis.toc",
+        "desktop/dist/meridian-backend/_internal/runtime.bin",
+    ):
+        assert any(
+            finding.category == "generated_dependency_or_cache"
+            for finding in tool._path_findings(surface="ignored", path=path)
+        )
+
+    assert not tool._should_skip_content("src-tauri/src/lib.rs")
+
+
+def test_generated_cache_inventory_does_not_fail_a_clean_repository(tmp_path):
+    tool = _load_tool()
+    _git(tmp_path, "init")
+    (tmp_path / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("synthetic repository\n", encoding="utf-8")
+    _git(tmp_path, "add", ".gitignore", "README.md")
+    _commit(tmp_path, "safe baseline")
+    cache = tmp_path / "server" / "__pycache__"
+    cache.mkdir(parents=True)
+    (cache / "module.pyc").write_bytes(b"generated bytecode")
+
+    report = tool.audit_repository(tmp_path, include_history=False, max_bytes=100_000)
+
+    assert report["summary"]["total_findings"] == 0
+    assert report["summary"]["inventory_entries"] == 1
+    assert report["findings"] == []
+    assert report["inventory"][0]["category"] == "generated_dependency_or_cache"
+
+
+def test_concrete_personal_paths_and_non_synthetic_email_still_fail():
+    tool = _load_tool()
+    email = b"person" + b"@private.invalid"
+    local_path = b"/Users/" + b"alice/work/meridian"
+    content = b"email=" + email + b"\npath=" + local_path + b"\n"
+
+    categories = {
+        finding.category for finding in tool._content_findings(surface="HEAD", path="docs/leak.md", data=content)
+    }
+
+    assert categories == {"personal_email", "personal_posix_path"}
+
+
+@pytest.mark.parametrize(
+    ("text", "category"),
+    [
+        ("https://site.example/?user=person" + "%40private.invalid&x=1", "personal_email"),
+        ("person" + "\\@private.invalid", "personal_email"),
+        ('{"path": "C:' + '\\\\Users\\\\alice\\\\file"}', "personal_windows_path"),
+        ("/tmp/claude-1000/-home" + "-alice-Developer-app/x", "personal_folder_name"),
+        ("-Users" + "-alice-Developer-app", "personal_folder_name"),
+        ("C--Users" + "-alice-Developer-app", "personal_folder_name"),
+        ("/projects/-home" + "-alice/x", "personal_folder_name"),
+        ("Traceback\\n/home" + "/alice/app/x.py", "personal_linux_path"),
+        ("gcc -I/home" + "/alice/include", "personal_linux_path"),
+        ("diff --git a/home" + "/alice/x", "personal_linux_path"),
+        ("C:\\Users" + "\\nina\\x", "personal_windows_path"),
+        ("-/home" + "/alice/old", "personal_linux_path"),
+        ("\x1b[31m/home" + "/alice/app.py", "personal_linux_path"),
+        ("\\u001b[1;31m/home" + "/alice/app.py", "personal_linux_path"),
+        ("person" + "@b\u00fccher.invalid", "personal_email"),
+        ("j\u00f6rg" + "@private.invalid", "personal_email"),
+        ("person" + "@b\\u00fccher.invalid", "personal_email"),
+        ("person" + "@bu\u0308cher.invalid", "personal_email"),
+        ("person" + "%2540private.invalid", "personal_email"),
+        ("person" + "\\x40private.invalid", "personal_email"),
+        ("person" + "@b\\\\u00fccher.invalid", "personal_email"),
+        ("C:\\\\Users" + "\\\\\\u00dcmit\\\\x", "personal_windows_path"),
+        ("/var/home" + "/alice/x", "personal_linux_path"),
+        ("_/home" + "/alice/x_", "personal_linux_path"),
+        ("\x1b[31m\x1b[K/home" + "/alice/x", "personal_linux_path"),
+        ("/home" + "/\u00fcmit/x", "personal_linux_path"),
+        ("+alice" + "@workstation:~/app$ make", "shell_prompt"),
+        ("gcc -isystem/home" + "/alice/include", "personal_linux_path"),
+        ("gcc -iquote/home" + "/alice/include", "personal_linux_path"),
+        ("alice" + "@workstation:~/app$ make", "shell_prompt"),
+        ("alice" + "@Alices-MacBook-Pro app % make", "shell_prompt"),
+        ("alice" + "@Alices-MacBook-Pro ~ %", "shell_prompt"),
+        ("[alice" + "@box app]$ make", "shell_prompt"),
+        ("ssh -p 2222 alice" + "@nas", "shell_prompt"),
+        ("scp x alice" + "@192.168.1.4", "shell_prompt"),
+        ("git remote add o ssh://alice" + "@nas:22/x", "shell_prompt"),
+        ("iban=DE89+3704" + "+0044+0532+0130+00", "bank_account"),
+        ("\\\\wsl.localhost\\Ubuntu\\home" + "\\alice\\x", "personal_windows_path"),
+        ("\\\\wsl$\\Ubuntu\\home" + "\\alice\\x", "personal_windows_path"),
+        ("vscode://file/home" + "/alice/x", "personal_linux_path"),
+        ("c:/users" + "/alice/x", "personal_windows_path"),
+        ("\\\\office-pc\\Users" + "\\alice\\x", "personal_windows_path"),
+        ("c:\\users" + "\\alice\\x", "personal_windows_path"),
+        ("person" + "@private\\.invalid", "personal_email"),
+        ("Account\\nU" + "7654321", "broker_account"),
+        ("Account\\tDE89" + "370400440532013000", "bank_account"),
+        ("person" + "\\u0040private.invalid", "personal_email"),
+        ("person" + "&#64;private.invalid", "personal_email"),
+        ('{"path": "' + "\\/Users" + '\\/alice\\/work"}', "personal_posix_path"),
+        ("file:///x?path=%2FUsers" + "%2Falice%2Fwork", "personal_posix_path"),
+    ],
+)
+def test_an_encoded_address_or_path_fails(text, category):
+    tool = _load_tool()
+
+    findings = tool._content_findings(surface="HEAD", path="a.md", data=f"first\n{text}\n".encode())
+    assert [(finding.category, finding.line) for finding in findings] == [(category, 2)]
+
+
+@pytest.mark.parametrize(
+    ("path", "category"),
+    [
+        ("person" + "%40alice.invalid.txt", "personal_email"),
+        ("notes/-home" + "-alice-Developer-app/x.txt", "personal_folder_name"),
+        ("notes%2F%2Fhome" + "%2Falice%2Fx.txt", "personal_linux_path"),
+    ],
+)
+def test_private_data_in_a_file_name_fails_and_is_redacted(path, category):
+    tool = _load_tool()
+
+    [finding] = tool._path_findings(surface="HEAD", path=path)
+    assert finding.category == category
+    assert "alice" not in finding.path
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "git clone git" + "@github.com:lgmr-dev/meridian.git",
+        "git clone ssh://git" + "@github.com/lgmr-dev/meridian.git",
+        "Fix the ssh docs and bump vite@7.1.",
+        "/Users/runner/work/meridian/src-tauri/src/main.rs:4",
+        "includeif.gitdir:/home/runner/work/meridian",
+        "This leaks a token\n- https://github.com/lgmr-dev/meridian/pull/87",
+    ],
+)
+def test_a_public_link_passes(text):
+    tool = _load_tool()
+
+    assert tool._content_findings(surface="HEAD", path="a.md", data=text.encode()) == []
+
+
+@pytest.mark.parametrize(
+    ("secret", "category"),
+    [
+        ("github_pat_" + "11A" * 20, "github_token"),
+        ("glpat-" + "a1" * 10, "service_token"),
+        ("npm_" + "a1" * 18, "service_token"),
+        ("AIza" + "a1B-_" * 7, "service_token"),
+        ("eyJhbGciOiJI" + ".eyJzdWIiOiIx" + ".c2lnbmF0dXJl", "service_token"),
+        ("SHARADAR_API_KEY=" + "a1b2" * 5, "assigned_secret"),
+        ('"password": "' + "a1b2" * 5 + '"', "assigned_secret"),
+        ('"SHARADAR_API_KEY": "' + "a1b2-" * 4 + '"', "assigned_secret"),
+        ('"SHARADAR_API_KEY": "' + "aB_x!" * 4 + '7"', "assigned_secret"),
+        ("password=" + "aB3?x:9!" * 3, "assigned_secret"),
+        ("SHARADAR_API_KEY: `" + "a1b2" * 5 + "`", "assigned_secret"),
+        ("`API_KEY`: `" + "a1b2" * 5 + "`", "assigned_secret"),
+        ("**API key:** " + "a1b2" * 5, "assigned_secret"),
+        ("| API key | " + "a1b2" * 5 + " |", "assigned_secret"),
+        ("The password is " + "a1b2" * 5, "assigned_secret"),
+        ("CPF: 529.982." + "247-25", "taxpayer_number"),
+        ("| CPF | 529982" + "24725 |", "taxpayer_number"),
+        ("Steuer-ID: 86 095 " + "742 719", "taxpayer_number"),
+        ("Identifikationsnummer: 86 095 " + "742 719", "taxpayer_number"),
+        ('{"taxpayer_cpf": "529982' + '24725"}', "taxpayer_number"),
+        ("> DE89 3704 0044\n> " + "0532 0130 00", "bank_account"),
+        ('password = "a1b2;' + 'c3d4[e5]f6"', "assigned_secret"),
+        ('password = "horse 4 battery ' + '7 staple"', "assigned_secret"),
+        ('PUT /plugins/x/credentials\nHost: localhost\n\n{"value": "' + "a1b2" * 5 + '"}', "assigned_secret"),
+        ('curl -X PUT localhost/plugins/x/credentials -d \'{"value":"' + "a1b2" * 5 + "\"}'", "assigned_secret"),
+        ('{"secret_name": "api_key", "candidate": "' + "a1b2" * 5 + '"}', "assigned_secret"),
+        ("password: |\n        " + "a1b2" * 5, "assigned_secret"),
+        ("+  api_key: >-\n+    " + "a1b2" * 5, "assigned_secret"),
+        ("Password:\n```\n" + "a1b2" * 5 + "\n```", "assigned_secret"),
+        ("aws_secret_access_key = " + "aB3/" * 10, "assigned_secret"),
+        ("access_key=" + "a1b2" * 6, "assigned_secret"),
+        ("passphrase: " + "a1b2" * 4, "assigned_secret"),
+        ("password: " + "a1b2" * 3, "assigned_secret"),
+        ("Authorization: Bearer " + "a1b2" * 5, "assigned_secret"),
+        ("tool --token " + "a1b2" * 5, "assigned_secret"),
+        ("postgres://alice:hunter%2F2" + "@db.internal/x", "url_password"),
+        ("postgres://alice:hun$ter2" + "@localhost/x", "url_password"),
+        ("postgres://alice:hunter2" + "@db.internal/x", "url_password"),
+        ("-----BEGIN PGP PRIVATE KEY " + "BLOCK-----", "private_key"),
+        ("-----BEGIN ENCRYPTED " + "PRIVATE KEY-----", "private_key"),
+    ],
+)
+def test_a_secret_fails_and_is_redacted(secret, category):
+    tool = _load_tool()
+
+    findings = tool._content_findings(surface="HEAD", path="a.md", data=f"first\n{secret}\n".encode())
+    assert (category, 2) in {(finding.category, finding.line) for finding in findings}
+    assert secret not in tool.redact_text(secret)
+
+
+def test_a_long_hostile_text_is_fast():
+    tool = _load_tool()
+
+    start = time.monotonic()
+    tool.audit_text(ROOT, b"a." * 50_000 + b"\n" + b"token=" * 20_000 + b"\n" + b"\\" * 100_000)
+    assert time.monotonic() - start < 10
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Informe_Rendimentos_2024.pdf",
+        "informe de rendimentos 2024.pdf",
+        "Extrato B3 2024.xlsx",
+        "household_SUMMARY_2024.csv",
+        "household_SUMMARY_2024 (1).csv",
+        "meridian-budget-2026-12-01.json",
+        "meridian-networth-2026-12-01 (1).json",
+    ],
+)
+def test_an_export_name_in_a_text_or_commit_message_fails(tmp_path, name):
+    tool = _load_tool()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    (repo / "README.md").write_text("Public\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _commit(repo, f"docs: read the old {name}")
+
+    text = tool.audit_text(repo, f"See the file {name} for it.".encode())
+    commits = tool.audit_commits(repo, ["HEAD"])
+    for report in (text, commits):
+        assert "export_name" in {finding["category"] for finding in report["findings"]}
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        '"05.01.24";"05.01.24";"Gebucht";"Issuer";"Shop";"";"Ausgang";"";"-12,34 €";""',
+        '2024-01-05,2024-01-05,"Shop",,"Presentment","","Main",-12.34,,,',
+        '> 05/01/2024,SHOP,"12,34"',
+        "2024-01-05,Shop,Card,-10",
+        "| 2024-01-05 | Shop | -12.34 |",
+        "| Shop | EUR 12.34 | 2024-01-05 |",
+        "2024-01-05|-10.5|EUR|N26|shop",
+        "2024-01-05 · N26 · Shop · EUR 10.50",
+        '{"date": "2024-01-05", "payee": "Shop", "amount": -10.5}',
+        '  "amount": 10.5,',
+        '"Shop","2024-01-05","10.50"',
+        '"2024-01-05,Shop,-12.34",',
+        '["2024-01-05", "Shop", -12.34]',
+        "05.01.2024 Shop Berlin -12,34",
+        "2024-01-05,Shop,-€12.34",
+        "05/01/2024 SHOP -R$ 12,34",
+        "2024-01-05 10:22:00,Shop,-12.34",
+        "20240105,Shop,-12.34",
+        "5 Jan 2024 Shop £12.34",
+        "05.01.2024 Shop Berlin \u221212,34 €",
+        "05.01.2024;Shop;1 234,56",
+        "05.01.2024;Shop;1.234,56-",
+        "05.01.2024 Shop Berlin \u2212\u202f12,34",
+        "2024-01-05 Shop Berlin USD \u2212 12.34",
+        '"05.01.24";"Gebucht";"Shop";"- 12,34 €"',
+        "05.01.2024;Shop;1\u202f234\u202f567,89 EUR",
+        "2026-03-15,,Monthly fee,-10.50",
+        "15/03/2026;;PIX RECEBIDO;150,00;",
+        '15/03/2026, SHOP, "12,34"',
+        "01/05/2026,01/05/2026,PIX RECEBIDO,CLIENTE A,100,,",
+        '* Row: `05/01/2024,SHOP,"12,34"` fails',
+        'Trades,Data,Order,Stocks,USD,ABC,"2024-01-05, 10:00:00",10,1.5',
+    ],
+)
+def test_a_statement_row_in_a_text_fails(row):
+    tool = _load_tool()
+
+    findings = tool._content_findings(
+        surface="text", path="<stdin>", data=f"The import fails:\n{row}\n".encode(), rules=tool.TEXT_RULES
+    )
+    assert {finding.category for finding in findings} & {"statement_row", "transaction_record"}
+
+
+@pytest.mark.parametrize(("path", "count"), [("docs/import.md", 1), ("repro.json", 1), ("tests/fixtures/a.json", 0)])
+def test_a_statement_row_in_a_file_fails_outside_the_tests(tmp_path, path, count):
+    tool = _load_tool()
+    _git(tmp_path, "init")
+    file = tmp_path / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("2024-01-05,Shop,-12.34\n", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _commit(tmp_path, "docs: add a file")
+
+    assert len(tool.audit_commits(tmp_path, ["HEAD"])["findings"]) == count
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1/5/2024\nShop\nN26 · Rent\nEUR 1,234.56",
+        "> 05/01/2024\n> Shop\n> N26 · Rent\n> EUR 10,50",
+        "Date: 2024-01-05\nPayee: Shop\nAmount: EUR 10.50",
+        "Shop\n**-12,34 €**\n05.01.2024",
+        "05.01.2024\nShop\n- 12,34",
+    ],
+)
+def test_a_transaction_on_separate_lines_fails(text):
+    tool = _load_tool()
+
+    findings = tool._content_findings(surface="text", path="<stdin>", data=text.encode(), rules=tool.TEXT_RULES)
+    assert {finding.category for finding in findings} == {"statement_lines"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2024-01-05,Synthetic Shop,-12.34",
+        "05.01.2024 Synthetic Shop -12,34 €",
+        '{"date": "2024-01-05", "payee": "synthetic shop", "amount": -12.34}',
+        "1/5/2024\nSynthetic Shop\nEUR 10.50",
+    ],
+)
+def test_a_transaction_with_a_synthetic_payee_passes(text):
+    tool = _load_tool()
+
+    assert not tool._content_findings(surface="text", path="<stdin>", data=text.encode(), rules=tool.TEXT_RULES)
+
+
+def test_a_saved_configuration_as_a_file_fails():
+    tool = _load_tool()
+    names = [key.removeprefix("meridian:") for key in _PERSISTED_KEYS]
+
+    for name in (*names, "scenarios", "meridian-networth-2026-12-01"):
+        for suffix in ("", " (1)", " copy", ".corrupt-20261201-0a"):
+            findings = tool._path_findings(surface="index", path=f"docs/{name}{suffix}.json")
+            assert "real_data_filename" in {finding.category for finding in findings}
+
+
+@pytest.mark.parametrize("indent", [None, 2])
+@pytest.mark.parametrize("name", ["networth", "budget-catalog-preview"])
+def test_an_exported_configuration_in_a_text_fails(name, indent):
+    tool = _load_tool()
+    synthetic = json.dumps(demo_configs()[name], indent=indent)
+    real = re.sub("demo|synthetic", "home", synthetic, flags=re.IGNORECASE)
+
+    for text, categories in ((synthetic, set()), (real, {"exported_configuration"})):
+        findings = tool._content_findings(surface="text", path="<stdin>", data=text.encode(), rules=tool.TEXT_RULES)
+        assert {finding.category for finding in findings} == categories
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {"snapshots": [{"accounts": []}, {"totals": {"EUR": 1}, "persons": {}, "accounts": [{"name": "Bank"}]}]},
+        {"years": {"2026": {"type": "dynamic", "months": {}}}},
+        {"manualEntries": {'Children\'s "clothing"': -850}},
+        {"values": {"Children's clothing": [-85, -85]}},
+        {"name": "Bank", "person": "Alex", "EUR": 10},
+    ],
+)
+def test_a_part_of_an_exported_configuration_fails(configuration):
+    tool = _load_tool()
+
+    form = "\n\n- [x] This report contains generated synthetic data only.\n"
+    text = (json.dumps(configuration, indent=2) + form).encode()
+    findings = tool._content_findings(surface="text", path="<stdin>", data=text, rules=tool.TEXT_RULES)
+    assert {finding.category for finding in findings} == {"exported_configuration"}
+
+
+def test_a_bank_account_number_in_a_text_fails():
+    tool = _load_tool()
+
+    text = "Agência: 1 / Conta: 7654" + "321-0"
+    findings = tool._content_findings(surface="text", path="<stdin>", data=text.encode(), rules=tool.TEXT_RULES)
+    assert {finding.category for finding in findings} == {"account_number"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2024-01-05, the total was 12.34, not 12.35",
+        "fix(tax): correct the 2024-12-31 Vorabpauschale of 12.34 EUR",
+        "https://site.example/?from=2024-12-31%0D%0Aabc",
+        "Date: 2026-12-01\nPython: 3.12+",
+        "2026-12-01\n- 3.12",
+    ],
+)
+def test_a_sentence_with_a_date_and_an_amount_passes(text):
+    tool = _load_tool()
+
+    assert tool._content_findings(surface="text", path="<stdin>", data=text.encode(), rules=tool.TEXT_RULES) == []
+
+
+@pytest.mark.parametrize("name", ["{}_2026.txt", "_{}_", "{}_2026.csv"])
+def test_an_address_beside_an_underscore_fails_and_is_redacted(name):
+    tool = _load_tool()
+    email = "person" + "@private.invalid"
+    text = name.format(email)
+
+    assert {finding.category for finding in tool._content_findings(surface="HEAD", path="a.md", data=text.encode())}
+    findings = tool._path_findings(surface="HEAD", path=text)
+    assert "personal_email" in {finding.category for finding in findings}
+    assert all(email not in finding.path for finding in findings)
+
+
+def test_financial_account_identifiers_fail():
+    tool = _load_tool()
+
+    def categories(text: str) -> set[str]:
+        findings = tool._content_findings(surface="HEAD", path="docs/leak.md", data=text.encode())
+        return {finding.category for finding in findings}
+
+    assert categories("iban: DE89" + "370400440532013000") == {"bank_account"}
+    assert categories("iban: DE89 " + "3704 0044 0532 0130 00") == {"bank_account"}
+    assert categories("iban: de89" + "370400440532013000") == {"bank_account"}
+    assert categories("DE89\u00a0" + "3704\u00a00044\u00a00532\u00a00130\u00a000") == {"bank_account"}
+    assert categories("DE89-" + "3704-0044-0532-0130-00") == {"bank_account"}
+    assert categories("De89" + "370400440532013000") == {"bank_account"}
+    assert categories("iban\nDE89 3704\n" + "0044 0532 0130 00") == {"bank_account"}
+    assert categories("DE89 3704 0044\n    " + "0532 0130 00") == {"bank_account"}
+    assert categories("u" + "7654321") == {"broker_account"}
+    assert categories("R$400\\u2013800") == set()
+    assert categories("BE68 " + "5390 0754 7034 paid") == {"bank_account"}
+    for space in "\u2007\u2009\u202f\u3000":
+        assert categories(space.join(["DE89", "3704", "0044", "0532", "0130", "00"])) == {"bank_account"}
+    assert categories("DE89 " + "370400440532013000 paid") == {"bank_account"}
+    assert categories("DE89 3704\u2028" + "0044 0532 0130 00") == {"bank_account"}
+    assert categories("FY24 bank IBAN DE89 " + "3704 0044 0532 0130 00") == {"bank_account"}
+    assert categories("ZZ22" + "370400440532013000") == set()
+    assert categories("DE88" + "370400440532013000") == set()
+    assert categories("US0378331005 AAPL, US5949181045 MSFT 12") == set()
+    assert categories("account U" + "7654321") == {"broker_account"}
+    assert categories("U" + "7654321_2024.csv") == {"broker_account"}
+    assert categories("acct_U" + "7654321") == {"broker_account"}
+    assert categories("series CP0000EZ19M086NEST, account U0000001, account U9000017") == set()
+
+
+def test_linux_home_paths_fail_and_are_redacted():
+    tool = _load_tool()
+    local_path = "/home/" + "alice/work/meridian"
+
+    def categories(text: str) -> set[str]:
+        findings = tool._content_findings(surface="HEAD", path="docs/leak.md", data=text.encode())
+        return {finding.category for finding in findings}
+
+    assert categories(f"path={local_path}") == {"personal_linux_path"}
+    assert categories("/home/" + "runner-alice/x") == {"personal_linux_path"}
+    assert categories("/home/example/x /home/runner/work https://example.com/home/page src/home/page") == set()
+    assert "alice" not in tool.redact_text(local_path)
+
+
+def test_audit_repository_covers_git_surfaces_without_leaking_values(tmp_path):
+    tool = _load_tool()
+    token = "ghp_" + ("B" * 36)
+    email = "owner" + "@example.com"
+    drive_marker = "Google" + "Drive-"
+    data_suffix = "My Drive/" + "Meridian/data"
+    local_path = "/Users/" + "owner/Library/CloudStorage/" + drive_marker + email + "/" + data_suffix
+
+    _git(tmp_path, "init")
+    (tmp_path / ".gitignore").write_text(".env\nignored/\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "current.md").write_text(f"Local data lives at {local_path}\n", encoding="utf-8")
+    _git(tmp_path, "add", ".gitignore", "docs/current.md")
+    _commit(tmp_path, "initial")
+
+    (tmp_path / "legacy.txt").write_text("access_token=" + token + "\n", encoding="utf-8")
+    _git(tmp_path, "add", "legacy.txt")
+    _commit(tmp_path, "add legacy token")
+    (tmp_path / "legacy.txt").unlink()
+    _git(tmp_path, "rm", "legacy.txt")
+    _commit(tmp_path, "remove legacy token")
+
+    (tmp_path / "ignored").mkdir()
+    (tmp_path / "ignored" / ".env").write_text("api_key=" + token + "\n", encoding="utf-8")
+    (tmp_path / "ignored" / "U9000009_2024_executions.csv").write_text("Date,Amount\n", encoding="utf-8")
+    (tmp_path / "exports").mkdir()
+    (tmp_path / "exports" / "report.csv").write_text("amount\n123\n", encoding="utf-8")
+
+    report = tool.audit_repository(tmp_path, include_history=True, max_bytes=100_000)
+    findings = report["findings"]
+
+    assert any(finding["surface"] == "HEAD" and finding["category"] == "personal_posix_path" for finding in findings)
+    assert any(finding["surface"] == "history" and finding["category"] == "github_token" for finding in findings)
+    assert any(finding["surface"] == "ignored" and finding["category"] == "local_secret_config" for finding in findings)
+    assert any(
+        finding["surface"] == "untracked" and finding["category"] == "sample_capture_or_export" for finding in findings
+    )
+    assert any(finding["surface"] == "ignored" and finding["category"] == "real_data_filename" for finding in findings)
+
+    rendered = tool.render_markdown(report)
+
+    assert token not in rendered
+    assert email not in rendered
+    assert local_path not in rendered
+
+
+def test_audit_repository_scans_commit_metadata_without_leaking_values(tmp_path):
+    tool = _load_tool()
+    token = "ghp_" + ("C" * 36)
+    email = "owner" + "@private.invalid"
+
+    _git(tmp_path, "init")
+    (tmp_path / "README.md").write_text("synthetic repository\n", encoding="utf-8")
+    _git(tmp_path, "add", "README.md")
+    _commit(tmp_path, f"metadata-only token {token} and email {email}")
+
+    report = tool.audit_repository(tmp_path, include_history=True, max_bytes=100_000)
+    metadata_findings = [finding for finding in report["findings"] if finding["surface"] == "history-metadata"]
+
+    assert {finding["category"] for finding in metadata_findings} == {"github_token", "personal_email"}
+    rendered = tool.render_markdown(report)
+    assert token not in rendered
+    assert email not in rendered
+
+
+@pytest.mark.parametrize(
+    "service_address",
+    ["noreply" + "@github.com", "support" + "@github.com", "noreply" + "@anthropic.com"],
+)
+def test_audit_repository_allows_only_the_exact_service_addresses(tmp_path, service_address):
+    tool = _load_tool()
+    user, domain = service_address.split("@")
+
+    def commit_as(email: str) -> list[dict]:
+        message = f"merge\n\nCo-authored-by: Bot <{email}>"
+        _git(tmp_path, "-c", "user.email=" + email, "-c", "user.name=Bot", "commit", "--allow-empty", "-m", message)
+        report = tool.audit_repository(tmp_path, include_history=True, max_bytes=100_000)
+        return [finding for finding in report["findings"] if finding["surface"] == "history-metadata"]
+
+    _git(tmp_path, "init")
+    assert commit_as(service_address) == []
+
+    lookalikes = (
+        "x" + service_address,
+        "\u00e9" + service_address,
+        service_address + ".attacker.invalid",
+        user + "@" + domain.replace("i", "\u0131"),
+        "someone" + "@" + domain,
+    )
+    for lookalike in lookalikes:
+        assert {finding["category"] for finding in commit_as(lookalike)} == {"personal_email", "identity_address"}, (
+            lookalike
+        )
+        _git(tmp_path, "reset", "--hard", "HEAD~1")
+
+
+def test_audit_repository_scans_modified_tracked_worktree(tmp_path):
+    tool = _load_tool()
+    token = "ghp_" + ("D" * 36)
+
+    _git(tmp_path, "init")
+    tracked = tmp_path / "tracked.txt"
+    tracked.write_text("safe\n", encoding="utf-8")
+    _git(tmp_path, "add", "tracked.txt")
+    _commit(tmp_path, "safe baseline")
+    tracked.write_text("access_token=" + token + "\n", encoding="utf-8")
+
+    report = tool.audit_repository(tmp_path, include_history=False, max_bytes=100_000)
+
+    assert any(
+        finding["surface"] == "worktree" and finding["category"] == "github_token" for finding in report["findings"]
+    )
+    assert token not in tool.render_markdown(report)
+
+
+def test_audit_repository_scans_staged_blob_when_worktree_is_clean(tmp_path):
+    tool = _load_tool()
+    token = "ghp_" + ("E" * 36)
+
+    _git(tmp_path, "init")
+    tracked = tmp_path / "tracked.txt"
+    tracked.write_text("safe\n", encoding="utf-8")
+    _git(tmp_path, "add", "tracked.txt")
+    _commit(tmp_path, "safe baseline")
+    tracked.write_text("access_token=" + token + "\n", encoding="utf-8")
+    _git(tmp_path, "add", "tracked.txt")
+    tracked.write_text("safe\n", encoding="utf-8")
+
+    report = tool.audit_repository(tmp_path, include_history=False, max_bytes=100_000)
+
+    assert any(
+        finding["surface"] == "index" and finding["category"] == "github_token" for finding in report["findings"]
+    )
+    assert token not in tool.render_markdown(report)
+
+
+def _hooked_repo(tmp_path: Path) -> tuple[Path, Path]:
+    remote = tmp_path / "remote.git"
+    repo = tmp_path / "work"
+    repo.mkdir()
+    _git(tmp_path, "init", "--bare", str(remote))
+    _git(repo, "init", "-b", "main")
+    (repo / "tools").mkdir()
+    shutil.copy(ROOT / "tools/privacy_audit.py", repo / "tools/privacy_audit.py")
+    shutil.copytree(ROOT / "tools/hooks", repo / "tools/hooks")
+    _git(repo, "remote", "add", "origin", str(remote))
+    _git(repo, "add", ".")
+    _commit(repo, "initial")
+    _git(repo, "push", "origin", "main")
+    _git(repo, "config", "core.hooksPath", str(repo / ".git/hooks"))
+    subprocess.run(["bash", "tools/hooks/install"], cwd=repo, check=True)
+    return repo, remote
+
+
+def _try_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=repo, check=False, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("domain", ["private.invalid", "example.com.private.invalid", "workstation"])
+def test_pre_commit_hook_refuses_an_identity_that_is_not_public(tmp_path, domain):
+    repo, _ = _hooked_repo(tmp_path)
+    personal = f"owner@{domain}"
+    commit = ("-c", "user.name=Owner", "-c", f"user.email={personal}", "commit", "--allow-empty", "-m", "x")
+
+    refused = _try_git(repo, *commit)
+    assert refused.returncode != 0
+    assert "identity_address" in refused.stderr
+    assert personal not in refused.stderr
+
+
+def test_pre_commit_hook_refuses_staged_content(tmp_path):
+    repo, _ = _hooked_repo(tmp_path)
+    personal = "owner" + "@private.invalid"
+    (repo / "note.md").write_text(f"{personal}\n", encoding="utf-8")
+    _git(repo, "add", "note.md")
+    safe = ("-c", "user.name=Owner", "-c", "user.email=1+owner@users.noreply.github.com")
+    refused = _try_git(repo, *safe, "commit", "-m", "x")
+    assert refused.returncode != 0
+    assert "note.md:1" in refused.stderr
+
+    (repo / "note.md").write_text("x\n" * 500_001, encoding="utf-8")
+    _git(repo, "add", "note.md")
+    refused = _try_git(repo, *safe, "commit", "-m", "x")
+    assert refused.returncode != 0
+    assert "unscanned_large_object" in refused.stderr
+
+    _git(repo, "rm", "--cached", "note.md")
+    (repo / "message.txt").write_text("x\n" * 500_001, encoding="utf-8")
+    _git(repo, *safe, "commit", "--no-verify", "--allow-empty", "-F", "message.txt")
+    refused = _try_git(repo, "push", "origin", "main")
+    assert refused.returncode != 0
+    assert "unscanned_large_object" in refused.stderr
+    _git(repo, "reset", "-q", "--hard", "HEAD~1")
+
+    (repo / "note.md").write_text("safe\n", encoding="utf-8")
+    _git(repo, "add", "note.md")
+    assert _try_git(repo, *safe, "commit", "-m", "x").returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("encoding", "prefix", "path"),
+    [
+        ("utf-16", b"", "store.bin"),
+        ("utf-32", b"", "store.bin"),
+        ("utf-16", b"x" * 9000, "store.txt"),
+        ("utf-16", b"", "dist/store.bin"),
+        ("utf-16", b"", "src-tauri/icons/new.png"),
+    ],
+)
+def test_pre_commit_hook_refuses_a_file_that_it_cannot_read(tmp_path, encoding, prefix, path):
+    repo, _ = _hooked_repo(tmp_path)
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_bytes(prefix + ("owner" + "@private.invalid").encode(encoding))
+    _git(repo, "add", path)
+
+    refused = _try_git(repo, "-c", "user.name=O", "-c", "user.email=1+o@users.noreply.github.com", "commit", "-m", "x")
+    assert refused.returncode != 0
+    assert "unscanned_binary_file" in refused.stderr
+
+
+def test_pre_commit_hook_reads_a_committed_build_file(tmp_path):
+    repo, _ = _hooked_repo(tmp_path)
+    (repo / "dist").mkdir()
+    (repo / "dist/debug.txt").write_text("owner" + "@private.invalid", encoding="utf-8")
+    _git(repo, "add", "dist")
+
+    refused = _try_git(repo, "-c", "user.name=O", "-c", "user.email=1+o@users.noreply.github.com", "commit", "-m", "x")
+    assert refused.returncode != 0
+    assert "dist/debug.txt:1" in refused.stderr
+
+
+@pytest.mark.parametrize("account", ["U" + "7654321", "DE89" + "370400440532013000"])
+def test_pre_commit_hook_refuses_and_hides_an_account_in_a_file_name(tmp_path, account):
+    repo, _ = _hooked_repo(tmp_path)
+    (repo / f"notes_{account}.txt").write_text("safe\n", encoding="utf-8")
+    _git(repo, "add", ".")
+
+    refused = _try_git(repo, "-c", "user.name=O", "-c", "user.email=1+o@users.noreply.github.com", "commit", "-m", "x")
+    assert refused.returncode != 0
+    assert "notes_<account>.txt" in refused.stderr
+    assert account not in refused.stderr
+
+
+def test_the_text_scope_reads_standard_input_and_does_not_print_the_value():
+    personal = "owner" + "@private.invalid"
+
+    def audit(text: str) -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, "tools/privacy_audit.py", "--text", "--fail-on", "findings"]
+        return subprocess.run(command, cwd=ROOT, input=text, capture_output=True, text=True, check=False)
+
+    refused = audit(f"title\n{personal}\n")
+    assert refused.returncode == 1
+    assert "<stdin>:2" in refused.stdout
+    assert personal not in refused.stdout
+    assert audit("title\nbody\n").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "leak", ["identity", "trailer", "bare-trailer", "renamed-file", "file-name", "removed-file", "tagger"]
+)
+def test_pre_push_hook_refuses_a_leak_in_any_new_object(tmp_path, leak):
+    repo, remote = _hooked_repo(tmp_path)
+    personal = "owner" + "@private.invalid"
+    safe = ["-c", "user.name=Owner", "-c", "user.email=1+owner@users.noreply.github.com"]
+    commit = ["commit", "--no-verify", "--allow-empty", "-m"]
+    ref = "main"
+    if leak == "identity":
+        _git(repo, "-c", "user.name=Owner", "-c", f"user.email={personal}", *commit, "x")
+    elif leak == "trailer":
+        _git(repo, *safe, *commit, f"x\n\nCo-authored-by: Owner <{personal}>")
+    elif leak == "file-name":
+        _git(repo, "mv", "tools/hooks/pre-commit", personal)
+        _git(repo, *safe, *commit, "rename")
+    elif leak == "renamed-file":
+        _git(repo, "mv", "tools/hooks/pre-commit", "BRIEF.md")
+        _git(repo, *safe, *commit, "rename")
+    elif leak == "bare-trailer":
+        personal = "owner" + "@workstation"
+        _git(repo, *safe, *commit, f"x\n\nSigned-off-by: {personal}")
+    elif leak == "removed-file":
+        (repo / "note.md").write_text(f"{personal}\n", encoding="utf-8")
+        _git(repo, "add", "note.md")
+        _git(repo, *safe, *commit, "add")
+        _git(repo, "rm", "note.md")
+        _git(repo, *safe, *commit, "remove")
+    else:
+        _git(repo, "-c", "user.name=Owner", "-c", f"user.email={personal}", "tag", "-a", "v1", "-m", "x")
+        ref = "v1"
+
+    refused = _try_git(repo, "push", "origin", ref)
+    assert refused.returncode != 0
+    assert any(name in refused.stderr for name in ("personal_email", "identity_address", "real_data_filename"))
+    assert personal not in refused.stderr
+    assert _try_git(remote, "rev-list", "--all", "--count").stdout.strip() == "1"
+
+
+def test_pre_push_hook_runs_the_publication_gate_with_the_configured_inputs(tmp_path):
+    repo, remote = _hooked_repo(tmp_path)
+    marker = "zz-private-marker"
+    inputs = tmp_path / "inputs.txt"
+    inputs.write_text(f"[manifest]\nalpha\talpha_private/**\n[markers]\n1\talpha\ti\t{marker}\n")
+    shutil.copytree(
+        ROOT / "tools/publication-gate",
+        repo / "tools/publication-gate",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    _git(repo, "add", ".")
+    _commit(repo, "gate")
+    _git(repo, "push", "origin", "main")
+    _git(repo, "config", "meridian.publicationGateInputs", str(inputs))
+    main = _try_git(remote, "rev-parse", "main").stdout
+    (repo / "note.md").write_text(marker, encoding="utf-8")
+    _git(repo, "add", "note.md")
+    _commit(repo, "add")
+    _git(repo, "rm", "note.md")
+    _commit(repo, "remove")
+
+    refused = _try_git(repo, "push", "origin", "main")
+    assert refused.returncode != 0
+    assert "note.md: marker 1 (group alpha) in commit" in refused.stderr
+    assert marker not in refused.stderr
+    refused = _try_git(repo, "push", "origin", f"HEAD~2:refs/heads/{marker}")
+    assert refused.returncode != 0
+    assert "name of the pushed ref: marker 1" in refused.stderr
+    assert _try_git(remote, "rev-parse", "main").stdout == main
+
+
+@pytest.mark.parametrize("name", ["owner" + "@workstation", "U" + "7654321", "DE89" + "370400440532013000"])
+def test_pre_push_hook_refuses_a_private_branch_name(tmp_path, name):
+    repo, remote = _hooked_repo(tmp_path)
+
+    refused = _try_git(repo, "push", "origin", f"main:refs/heads/{name}")
+    assert refused.returncode != 0
+    assert _try_git(remote, "for-each-ref", "--format=%(refname)").stdout.split() == ["refs/heads/main"]
+
+
+def test_pre_push_hook_refuses_a_history_with_another_root(tmp_path):
+    repo, remote = _hooked_repo(tmp_path)
+    safe = ["-c", "user.name=O", "-c", "user.email=1+o@users.noreply.github.com"]
+    _git(repo, "checkout", "--orphan", "old-history")
+    _git(repo, *safe, "commit", "--no-verify", "-m", "another root")
+
+    refused = _try_git(repo, "push", "origin", "old-history")
+    assert refused.returncode != 0
+    assert "different root commit" in refused.stderr
+    assert _try_git(remote, "for-each-ref", "--format=%(refname)").stdout.split() == ["refs/heads/main"]
+
+
+def test_pre_push_hook_accepts_new_commits_and_branch_deletion(tmp_path):
+    repo, _ = _hooked_repo(tmp_path)
+    _git(repo, "checkout", "-b", "topic")
+    _git(
+        repo, "-c", "user.name=O", "-c", "user.email=1+o@users.noreply.github.com", "commit", "--allow-empty", "-m", "x"
+    )
+    assert _try_git(repo, "push", "origin", "topic").returncode == 0
+    assert _try_git(repo, "push", "origin", "--delete", "topic").returncode == 0

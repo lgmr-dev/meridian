@@ -1,0 +1,43 @@
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = ["example", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "TID251"]
+ignore = [
+  "E501",
+  "E741",
+  "B904",
+  "B905",
+  "SIM105",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["server"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"fastapi".msg = "Only the HTTP layer imports FastAPI; raise a domain error and map it in a route module."
+"starlette".msg = "Only the HTTP layer imports Starlette; raise a domain error and map it in a route module."
+
+[tool.ruff.lint.per-file-ignores]
+"server/api.py" = ["TID251"]
+"server/**/routes.py" = ["TID251"]
+"server/platform/data_dir.py" = ["TID251"]
+"server/platform/errors.py" = ["TID251"]
+"server/platform/http.py" = ["TID251"]
+"server/platform/status_routes.py" = ["TID251"]
+"server/platform/user_configs.py" = ["TID251"]
+"server/platform/worker_tasks.py" = ["TID251"]
+"server/plugins/market.py" = ["TID251"]
+"tests/**" = ["TID251"]
+"server/**/tests/**" = ["TID251"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"

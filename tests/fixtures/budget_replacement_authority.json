@@ -1,0 +1,37 @@
+{
+  "cases": [
+    {
+      "current": {},
+      "incoming": {
+        "replacementId": "restore",
+        "replacementCreatedAt": "2002-01-01T00:00:00.000Z"
+      },
+      "winner": "incoming"
+    },
+    {
+      "current": { "replacementId": "first", "replacementCreatedAt": "2001-01-01T00:00:00.000Z" },
+      "incoming": { "replacementId": "second", "replacementCreatedAt": "2002-01-01T00:00:00.000Z" },
+      "winner": "incoming"
+    },
+    {
+      "current": {
+        "replacementId": "restore-\ue000",
+        "replacementCreatedAt": "2002-01-01T00:00:00.123456Z"
+      },
+      "incoming": {
+        "replacementId": "restore-\ud800\udc00",
+        "replacementCreatedAt": "2002-01-01T00:00:00.123456Z"
+      },
+      "winner": "current"
+    }
+  ],
+  "invalid": [
+    { "replacementId": "restore" },
+    { "replacementCreatedAt": "2002-01-01T00:00:00.000Z" },
+    { "replacementId": null, "replacementCreatedAt": null },
+    { "replacementId": [], "replacementCreatedAt": "2002-01-01T00:00:00.000Z" },
+    { "replacementId": " restore ", "replacementCreatedAt": "2002-01-01T00:00:00.000Z" },
+    { "replacementId": "restore", "replacementCreatedAt": "2002-02-30T00:00:00.000Z" },
+    { "replacementId": "restore", "replacementCreatedAt": false }
+  ]
+}

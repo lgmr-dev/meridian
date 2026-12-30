@@ -1,0 +1,17 @@
+services:
+  meridian:
+    environment:
+      DATA_DIR: null
+      VITE_E2E_COMPOSE: "0"
+      MERIDIAN_SKIP_DATA_DIR: "1"
+      VITE_API_PROXY_TARGET: http://host.docker.internal:${API_PORT:-8000}
+    command:
+      - bash
+      - -lc
+      - make install-locked && npm run dev:ui -- --host "$$VITE_HOST" --port "$$VITE_PORT"
+    ports: !override
+      - "127.0.0.1:${VITE_PORT:-5173}:${VITE_PORT:-5173}"
+    volumes: !override
+      - .:/workspace:cached
+      - meridian-venv:/workspace/.venv
+      - meridian-node-modules:/workspace/node_modules

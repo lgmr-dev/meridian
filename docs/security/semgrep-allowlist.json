@@ -1,0 +1,54 @@
+{
+  "_README": "Reviewed Semgrep findings (run weekly by security-health.yml with p/security-audit + p/secrets). tools/check_semgrep.py FAILS on: a fingerprint not listed, a listed fingerprint that disappeared, changed rule/path metadata, expired/missing review_by, or an empty/TODO reason. Keyed per finding by Semgrep extra.fingerprint when present; otherwise by stable rule/path/message/matched-source plus lexical-context or conservative location identity. See docs/security/sast-and-cron.md.",
+  "allow": [
+    {
+      "fingerprint": "semgrep-fallback-sha256:065145d436c6f435c6c991402e2e6b719cd62c96ed4854d05549636bbf0d1a3e",
+      "rule": "dynamic-urllib-use-detected",
+      "path": "server/platform/market_data/downloads.py",
+      "reason": "Intentional FRED request with two callers. Both use the fixed host and path https://fred.stlouisfed.org/graph/fredgraph.csv. download_cpi requests the constant series CPIAUCSL. Its start date is the constant STRATEGY_HISTORY_START or the ISO form of the Pydantic date of /api/download, which the route bounds to 1900-01-01 through today. fetch_margin_rate maps EUR to ECBDFR and USD to FEDFUNDS and rejects other currencies. No raw user text reaches the URL.",
+      "review_by": "2027-06-04"
+    },
+    {
+      "fingerprint": "semgrep-fallback-sha256:688d1387e110cf8b8e7b59f91960d8e71fb869e7f56b4b8b909bdbd987f87c81",
+      "rule": "dynamic-urllib-use-detected",
+      "path": "server/platform/market_data/fx_history.py",
+      "reason": "Intentional FRED FX request: _fred_daily_series is called in production only with the module-constant DEXUSEU fredgraph.csv endpoint; no user input reaches the URL.",
+      "review_by": "2027-06-04"
+    },
+    {
+      "fingerprint": "semgrep-fallback-sha256:5dc049b1d154ecd9a874b5a70908556dec5bc9c8497f5ee603bdbc4532361dc4",
+      "rule": "dynamic-urllib-use-detected",
+      "path": "server/platform/market_data/fx_history.py",
+      "reason": "Intentional FRED FX request: _fred_monthly_series is called in production only with the module-constant EXGEUS fredgraph.csv endpoint; no user input reaches the URL.",
+      "review_by": "2027-06-04"
+    },
+    {
+      "fingerprint": "semgrep-fallback-sha256:651805b674994ca269c151bed3ddb03a63a0dc94c5bda42afe28c59ad40cf726",
+      "rule": "dynamic-urllib-use-detected",
+      "path": "server/platform/market_data/hicp_history.py",
+      "reason": "Intentional FRED HICP request: the URL is the module constant HICP_URL (euro-area HICP series CP0000EZ19M086NEST); no user input reaches the URL. Split out of engine.py by the audit-grade refactor.",
+      "review_by": "2027-06-04"
+    },
+    {
+      "fingerprint": "semgrep-fallback-sha256:4a42991b436d47be385b6cc9d12a7c655d458dedd9d8420efff834046f009aee",
+      "rule": "dynamic-urllib-use-detected",
+      "path": "tools/promote_stable_release.py",
+      "reason": "Intentional exact-candidate download: the authenticated request is confined to the validated GitHub API origin; the unauthenticated redirect must be HTTPS on a githubusercontent.com subdomain, receives no workflow token, and the downloaded bytes are checked against GitHub's digest plus the package sidecar.",
+      "review_by": "2027-01-26"
+    },
+    {
+      "fingerprint": "semgrep-fallback-sha256:3599be27dd5678061b9197413efd5700ae785a2fbc9606c6abe2bb357be81585",
+      "rule": "dynamic-urllib-use-detected",
+      "path": "tools/publish_private_release.py",
+      "reason": "Intentional private-release API request: publish() accepts only GitHub's exact HTTPS API origin and a bounded owner/repository slug before this helper receives the URL; the token is never logged.",
+      "review_by": "2027-01-14"
+    },
+    {
+      "fingerprint": "semgrep-fallback-sha256:da1d1566cdede3804b2d9471fb5748a3876baf5e9cf886db456456b1347f3d78",
+      "rule": "httpsconnection-detected",
+      "path": "tools/publish_private_release.py",
+      "reason": "Intentional streaming release upload: the connection is accepted only for uploads.github.com over HTTPS port 443 with no userinfo, query, or fragment; response name and byte size are verified.",
+      "review_by": "2027-01-14"
+    }
+  ]
+}

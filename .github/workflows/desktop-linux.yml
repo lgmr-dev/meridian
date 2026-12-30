@@ -1,0 +1,280 @@
+name: Desktop Linux build gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-linux-x64-app:
+    name: desktop-linux-x64-app
+    if: "false"
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps: &linux_steps
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Relevant changes? (in-job filter — required checks must always report)
+        id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            git fetch --no-tags --depth=300 origin "$base" 2>/dev/null || true
+            changed="$( { git diff --name-only "$base"...HEAD 2>/dev/null || git diff --name-only "$base" HEAD 2>/dev/null; } || true )"
+          else
+            changed="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
+          fi
+          PATTERN='^(server/|src-tauri/|rust-toolchain\.toml|desktop/|src/|index\.html|\.env\.desktop|requirements(-dev)?\.(lock|txt)|package\.json|package-lock\.json|Makefile$|Makefile\.desktop|vite\.config|\.nvmrc|\.python-version|\.github/workflows/desktop-linux\.yml)'
+          if [ -n "$changed" ] && ! grep -qE "$PATTERN" <<<"$changed"; then
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "→ no desktop-relevant changes; skipping build, reporting success."
+          else
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "→ desktop-relevant (or undetermined) changes; running the build gate."
+          fi
+
+      - name: Preflight — runner contract (pinned toolchain + GUI libs, NO setup actions)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "$(uname -s)" = "Linux" ]  || { echo "::error::runner is not Linux"; exit 1; }
+          [ "${{ runner.arch }}" = "X64" ] || { echo "::error::runner label is not X64"; exit 1; }
+          [ "$(uname -m)" = "x86_64" ] || { echo "::error::runner is not x86_64"; exit 1; }
+          os_id="$(. /etc/os-release 2>/dev/null && echo "${ID:-}-${VERSION_ID:-}")"
+          [ "$os_id" = "ubuntu-24.04" ] || { echo "::error::runner is '$os_id', not ubuntu-24.04 — the webkit2gtk-4.1/GTK3 package set this gate is keyed to. Use an Ubuntu 24.04 LTS runner (the documented contract)."; exit 1; }
+          py_pin_minor="$(cut -d. -f1,2 < .python-version)"
+          have_py="$(python3.12 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          [ "$have_py" = "$py_pin_minor" ] || { echo "::error::python $have_py != pin $py_pin_minor (provision python3.12)"; exit 1; }
+          python3.12 -c 'import ensurepip' >/dev/null 2>&1 || { echo "::error::python3.12 venv/ensurepip missing - sudo apt-get install -y python3.12-venv (or run tools/provision-desktop-runner.sh)"; exit 1; }
+          rust_pin="$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' rust-toolchain.toml)"
+          "$HOME/.cargo/bin/rustup" run "$rust_pin" rustc --version >/dev/null 2>&1 || { echo "::error::rust $rust_pin not installed (rustup toolchain install $rust_pin)"; exit 1; }
+          tauri_pin="$(tr -d '[:space:]' < desktop/tauri-cli.version)"
+          "$HOME/.cargo/bin/cargo-tauri" --version 2>/dev/null | grep -q "tauri-cli $tauri_pin" || { echo "::error::cargo-tauri != $tauri_pin (cargo install tauri-cli --version =$tauri_pin --locked)"; exit 1; }
+          command -v curl >/dev/null || { echo "::error::curl missing"; exit 1; }
+          command -v docker >/dev/null || { echo "::error::docker missing (run tools/provision-desktop-runner.sh)"; exit 1; }
+          docker info >/dev/null 2>&1 || { echo "::error::Docker Engine is unavailable to runner user '$(id -un)'"; exit 1; }
+          docker compose version >/dev/null 2>&1 || { echo "::error::Docker Compose plugin is unavailable to runner user '$(id -un)'"; exit 1; }
+          fnm_bin=""
+          for c in "$(command -v fnm 2>/dev/null || true)" \
+                   "$HOME/.local/share/fnm/fnm" \
+                   "${XDG_DATA_HOME:-$HOME/.local/share}/fnm/fnm" \
+                   "$HOME/.fnm/fnm" /usr/local/bin/fnm; do
+            [ -n "$c" ] && [ -x "$c" ] && { fnm_bin="$c"; break; }
+          done
+          [ -n "$fnm_bin" ] || { echo "::error::fnm not found for runner user '$(id -un)' (HOME=$HOME). Install it AS THE RUNNER USER (curl -fsSL https://fnm.vercel.app/install | bash), then restart the runner. Searched: \$PATH, ~/.local/share/fnm/fnm, \${XDG_DATA_HOME}/fnm/fnm, ~/.fnm/fnm, /usr/local/bin/fnm"; exit 1; }
+          echo "fnm: $fnm_bin"
+          command -v pkg-config >/dev/null || { echo "::error::pkg-config missing (sudo apt-get install -y pkg-config)"; exit 1; }
+          missing=""
+          for pc in gtk+-3.0 webkit2gtk-4.1 javascriptcoregtk-4.1 librsvg-2.0; do
+            pkg-config --exists "$pc" || missing="$missing $pc"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::missing GTK/WebKit dev libs:$missing — provision once: sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev file build-essential"
+            exit 1
+          fi
+          command -v dpkg-deb        >/dev/null || { echo "::error::dpkg-deb missing (.deb bundler) — sudo apt-get install -y dpkg-dev"; exit 1; }
+          command -v dbus-run-session >/dev/null || { echo "::error::dbus-run-session missing — the WebKit launch needs a DBus session: sudo apt-get install -y dbus-user-session dbus-x11"; exit 1; }
+          if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+            command -v Xvfb >/dev/null || { echo "::error::no DISPLAY/WAYLAND_DISPLAY and Xvfb missing — the launch-smoke needs a display. Run the runner inside a WSLg/X11 session, or: sudo apt-get install -y xvfb"; exit 1; }
+            echo "No live display; the launch-smoke will start Xvfb."
+          else
+            echo "Display available: DISPLAY='${DISPLAY:-}' WAYLAND_DISPLAY='${WAYLAND_DISPLAY:-}'."
+          fi
+          echo "Preflight OK: linux/x86_64, python $have_py, rust $rust_pin, cargo-tauri $tauri_pin, GTK/WebKit libs present."
+
+      - name: Select pinned Node via fnm (gate-only; daily node untouched)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/share/fnm:${XDG_DATA_HOME:-$HOME/.local/share}/fnm:$HOME/.fnm:$HOME/.local/bin:/usr/local/bin:$PATH"
+          command -v fnm >/dev/null 2>&1 || { echo "::error::fnm not on PATH in select-node step (preflight found it, but PATH differs)"; exit 1; }
+          eval "$(fnm env --shell bash)"
+          fnm install
+          node_bin="$(fnm exec --using "$(cat .nvmrc)" -- node -e 'console.log(require("path").dirname(process.execPath))')"
+          echo "$node_bin" >> "$GITHUB_PATH"
+          got="$("$node_bin/node" --version)"
+          echo "pinned node: $got (want v$(cat .nvmrc))"
+          [ "$got" = "v$(cat .nvmrc)" ] || { echo "::error::node $got != .nvmrc"; exit 1; }
+
+      - name: Install locked deps (pip --require-hashes + npm ci)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .venv-desktop
+          python3.12 -m venv .venv-desktop
+          ./.venv-desktop/bin/pip install --quiet --require-hashes -r requirements.lock
+          npm ci
+
+      - name: Build + smoke the FROZEN sidecar (/health/deep on a free port)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf src-tauri/binaries desktop/dist desktop/build
+          PATH="$PWD/.venv-desktop/bin:$HOME/.cargo/bin:$PATH" bash desktop/build-backend.sh
+          BIN=""
+          for c in src-tauri/binaries/meridian-backend-*; do [ -x "$c" ] && { BIN="$c"; break; }; done
+          [ -n "$BIN" ] || { echo "::error::frozen sidecar not produced"; exit 1; }
+          PORT="$(python3.12 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+          CORS_ORIGINS="http://127.0.0.1:${PORT}" "$BIN" --host 127.0.0.1 --port "$PORT" >/tmp/meridian-sidecar-smoke.log 2>&1 &
+          SPID=$!
+          trap 'kill "$SPID" 2>/dev/null || true; wait "$SPID" 2>/dev/null || true' EXIT
+          ready=0
+          for _ in $(seq 1 90); do
+            kill -0 "$SPID" 2>/dev/null || { echo "::error::frozen sidecar exited before /health (bind/import failure?)"; cat /tmp/meridian-sidecar-smoke.log; exit 1; }
+            [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:${PORT}/health" || true)" = "200" ] && { ready=1; break; }
+            sleep 1
+          done
+          [ "$ready" = "1" ] || { echo "::error::frozen sidecar /health never 200"; cat /tmp/meridian-sidecar-smoke.log; exit 1; }
+          deep="$(curl -s -o /tmp/meridian-deep.json -w '%{http_code}' --max-time 120 "http://127.0.0.1:${PORT}/health/deep" || true)"
+          kill -0 "$SPID" 2>/dev/null || { echo "::error::frozen sidecar died during /health/deep"; cat /tmp/meridian-sidecar-smoke.log; exit 1; }
+          [ "$deep" = "200" ] || { echo "::error::/health/deep != 200 ($deep) — frozen-backend hiddenimports break"; cat /tmp/meridian-deep.json; cat /tmp/meridian-sidecar-smoke.log; exit 1; }
+          echo "Frozen sidecar /health/deep OK (port ${PORT}, pid ${SPID})."
+          kill "$SPID" 2>/dev/null || true; wait "$SPID" 2>/dev/null || true; trap - EXIT
+
+      - name: Build the Linux installer (cargo tauri build --bundles deb)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        env:
+          VITE_API_URL: http://127.0.0.1:18321
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo tauri build --bundles deb
+
+      - name: Assert + extract the .deb (payload sidecar; extract to a private root)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEB=""
+          for cand in src-tauri/target/release/bundle/deb/*.deb \
+                      src-tauri/target/*/release/bundle/deb/*.deb; do
+            [ -f "$cand" ] && { DEB="$cand"; break; }
+          done
+          [ -n "$DEB" ] || { echo "::error::.deb not produced"; find src-tauri/target -maxdepth 6 -name '*.deb' 2>/dev/null || true; exit 1; }
+          expected_deb_arch="amd64"
+          actual_deb_arch="$(dpkg-deb --field "$DEB" Architecture)"
+          [ "$actual_deb_arch" = "$expected_deb_arch" ] || {
+            echo "::error::.deb architecture $actual_deb_arch != $expected_deb_arch"
+            exit 1
+          }
+          deb_list="$(dpkg-deb -c "$DEB")"
+          grep -qE '[[:space:]/]usr/bin/meridian$'          <<<"$deb_list" || { echo "::error::.deb payload missing /usr/bin/meridian";          printf '%s\n' "$deb_list" | head -40; exit 1; }
+          grep -qE '[[:space:]/]usr/bin/meridian-backend$'  <<<"$deb_list" || { echo "::error::.deb payload missing /usr/bin/meridian-backend";  printf '%s\n' "$deb_list" | head -40; exit 1; }
+          DEB_ROOT="${RUNNER_TEMP:-/tmp}/meridian-deb-root"
+          rm -rf "$DEB_ROOT"; mkdir -p "$DEB_ROOT"
+          dpkg-deb -x "$DEB" "$DEB_ROOT"
+          [ -x "$DEB_ROOT/usr/bin/meridian" ]          || { echo "::error::extracted app not executable"; exit 1; }
+          [ -x "$DEB_ROOT/usr/bin/meridian-backend" ]  || { echo "::error::extracted sidecar not executable"; exit 1; }
+          echo "DEB=$DEB" >> "$GITHUB_ENV"
+          echo "APP_EXE=$DEB_ROOT/usr/bin/meridian" >> "$GITHUB_ENV"
+          echo ".deb OK: $DEB ($actual_deb_arch; extracted → $DEB_ROOT)"
+
+      - name: Launch-smoke the .deb app (launches + spawns a HEALTHY sidecar)
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PORT="$(python3.12 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+
+          export WEBKIT_DISABLE_COMPOSITING_MODE=1
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1
+          export LIBGL_ALWAYS_SOFTWARE=1
+
+          XVFB_PID=""
+          if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+            Xvfb :99 -screen 0 1280x800x24 >/tmp/meridian-xvfb.log 2>&1 &
+            XVFB_PID=$!
+            export DISPLAY=:99
+            sleep 2
+          fi
+
+          setsid dbus-run-session -- env RUST_LOG=info MERIDIAN_BACKEND_PORT="$APP_PORT" \
+            "$APP_EXE" >/tmp/meridian-app-smoke.log 2>&1 &
+          APID=$!
+          PGID=""
+          cleanup() {
+            [ -n "${PGID:-}" ] && kill -- "-$PGID" 2>/dev/null || true
+            kill "$APID" 2>/dev/null || true
+            wait "$APID" 2>/dev/null || true
+            [ -n "${XVFB_PID:-}" ] && kill "$XVFB_PID" 2>/dev/null || true
+            true
+          }
+          trap cleanup EXIT
+          SHELL_PGID="$(ps -o pgid= -p "$$" 2>/dev/null | tr -d ' ' || true)"
+          for _ in $(seq 1 50); do
+            kill -0 "$APID" 2>/dev/null || { echo "::error::app process exited during launch"; cat /tmp/meridian-app-smoke.log; exit 1; }
+            cand="$(ps -o pgid= -p "$APID" 2>/dev/null | tr -d ' ' || true)"
+            if [ -n "$cand" ] && [ "$cand" = "$APID" ] && [ "$cand" != "$SHELL_PGID" ]; then PGID="$cand"; break; fi
+            sleep 0.1
+          done
+          [ -n "$PGID" ] || { echo "::error::app did not enter its own process group"; cat /tmp/meridian-app-smoke.log; exit 1; }
+          ready=0
+          for _ in $(seq 1 60); do
+            kill -0 "$APID" 2>/dev/null || { echo "::error::app process exited during launch"; cat /tmp/meridian-app-smoke.log; exit 1; }
+            [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:${APP_PORT}/health" || true)" = "200" ] && { ready=1; break; }
+            sleep 1
+          done
+          [ "$ready" = "1" ] || { echo "::error::.deb app launched but its sidecar never served /health on ${APP_PORT}"; cat /tmp/meridian-app-smoke.log; exit 1; }
+          pgrep -g "$PGID" -f "meridian-backend.*--port ${APP_PORT}" >/dev/null 2>&1 || { echo "::error::no sidecar in the app's process group on ${APP_PORT}"; cat /tmp/meridian-app-smoke.log; exit 1; }
+          grep -q "Starting backend sidecar" /tmp/meridian-app-smoke.log || { echo "::error::missing 'Starting backend sidecar' log"; cat /tmp/meridian-app-smoke.log; exit 1; }
+          deep="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "http://127.0.0.1:${APP_PORT}/health/deep" || true)"
+          kill -0 "$APID" 2>/dev/null || { echo "::error::app died during /health/deep"; cat /tmp/meridian-app-smoke.log; exit 1; }
+          [ "$deep" = "200" ] || { echo "::error::launched app /health/deep != 200 ($deep)"; cat /tmp/meridian-app-smoke.log; exit 1; }
+          echo "Launch-smoke OK: .deb app launched, spawned its sidecar, and served /health/deep on ${APP_PORT}."
+
+      - name: Package the smoked .deb for download
+        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p desktop/release-artifacts
+          asset="desktop/release-artifacts/Meridian-${GITHUB_SHA:0:12}-linux-x64.deb"
+          cp "$DEB" "$asset"
+          (cd desktop/release-artifacts && sha256sum "$(basename "$asset")" > "$(basename "$asset").sha256")
+          echo "Packaged smoked .deb artifact: $asset"
+
+      - name: Publish smoked .deb to the exact-commit private prerelease
+        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: python3.12 tools/publish_private_release.py desktop/release-artifacts/*
+
+      - name: Cleanup build artifacts (always)
+        if: always()
+        shell: bash
+        run: |
+          rm -rf .venv-desktop src-tauri/binaries desktop/dist desktop/build \
+                 desktop/release-artifacts src-tauri/target/release/bundle \
+                 src-tauri/target/*/release/bundle \
+                 "${RUNNER_TEMP:-/tmp}/meridian-deb-root" 2>/dev/null || true
+          true
+
+  desktop-linux-x64-main:
+    name: desktop-linux-x64-main
+    if: "false"
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps: *linux_steps

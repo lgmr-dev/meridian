@@ -1,0 +1,21 @@
+fastapi>=0.138.0
+# FastAPI's ASGI core; kept explicit so lock refreshes cannot select an OSV-flagged Starlette.
+starlette>=1.3.1
+# TLS hostname validation and worker stderr fixes: GHSA-82r6-8w77-94w6 / GHSA-5p39-cfhj-2xmp.
+anyio>=4.14.2
+uvicorn[standard]>=0.27.0
+pydantic>=2.0.0
+pandas>=2.0.0
+numpy>=1.26.0
+# Optional data download helpers:
+yfinance>=0.2.36
+pandas-datareader>=0.10.0
+scipy>=1.11.0
+httpx>=0.27.0
+openpyxl>=3.1.0
+beautifulsoup4>=4.12.0
+# CSS selector DoS fixes: GHSA-gjv8-xp57-g29c, GHSA-j934-xhv5-fg8f, GHSA-4j63-6c4x-wfg4 and GHSA-mmhr-3c5m-f64f.
+soupsieve>=4.0
+PyYAML>=6.0
+# Desktop sidecar build tool; installed hash-pinned via requirements.lock.
+pyinstaller>=6.0.0

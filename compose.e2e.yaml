@@ -1,0 +1,9 @@
+services:
+  meridian:
+    environment:
+      VITE_USE_POLLING: "0"
+      WATCHFILES_FORCE_POLLING: "false"
+
+networks:
+  default:
+    internal: true

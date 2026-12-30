@@ -1,0 +1,61 @@
+name: Privacy
+
+on:
+  push:
+    branches-ignore: [main]
+    tags: ["**"]
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    if: github.event_name == 'push' && !github.event.deleted && github.repository == 'lgmr-dev/meridian'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Audit the name of the branch or tag
+        run: printf '%s\n' "$GITHUB_REF_NAME" | python3 tools/privacy_audit.py --text --fail-on findings
+      - name: Audit the commits that are not on main
+        run: python3 tools/privacy_audit.py --commits "$GITHUB_REF ^origin/main" --fail-on findings
+      - name: Scan the commits for private markers
+        if: github.event.sender.login != 'dependabot[bot]'
+        env:
+          PUBLICATION_GATE_INPUTS: ${{ secrets.PUBLICATION_GATE_INPUTS }}
+          PUBLICATION_GATE_BASE: origin/main
+          PUBLICATION_GATE_REF: ${{ github.ref }}
+        run: bash tools/publication-gate/run-ci.sh python3
+
+  text:
+    if: github.event_name != 'push' && github.event.sender.type == 'User'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Audit the title, body and branch name
+        shell: bash
+        run: |
+          jq -r '(.comment // .review // .issue // .pull_request) | .title // "", .head.ref? // "", .body // ""' "$GITHUB_EVENT_PATH" >"$RUNNER_TEMP/text"
+          python3 tools/privacy_audit.py --text --fail-on findings <"$RUNNER_TEMP/text"
+      - name: Scan the text for private markers
+        if: (github.event.comment.user.login || github.event.review.user.login || github.event.issue.user.login || github.event.pull_request.user.login) == 'luisgui1757' && (startsWith(github.event_name, 'issue') || github.event.pull_request.head.repo.full_name == github.repository)
+        shell: bash
+        env:
+          PUBLICATION_GATE_INPUTS: ${{ secrets.PUBLICATION_GATE_INPUTS }}
+        run: bash tools/publication-gate/run-ci.sh python3 --text <"$RUNNER_TEMP/text"

@@ -1,0 +1,29 @@
+@media (hover: hover) and (pointer: fine) {
+  .budget-yearly-table .budget-yearly-drag-handle,
+  .budget-yearly-table .budget-yearly-context-action {
+    opacity: 0;
+  }
+
+  .budget-yearly-table tr:hover .budget-yearly-drag-handle,
+  .budget-yearly-table tr:has(:focus-visible) .budget-yearly-drag-handle,
+  .budget-yearly-table tr:hover .budget-yearly-context-action,
+  .budget-yearly-table tr:has(:focus-visible) .budget-yearly-context-action {
+    opacity: 1;
+  }
+
+  .budget-yearly-group .budget-yearly-type-trigger:not([aria-invalid="true"]) {
+    opacity: 0;
+  }
+
+  .budget-yearly-group:hover .budget-yearly-type-trigger,
+  .budget-yearly-group:has(:focus-visible) .budget-yearly-type-trigger:not([aria-invalid="true"]) {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 600px) {
+  .budget-yearly-table [role="rowheader"],
+  .budget-yearly-table thead th:first-child {
+    position: static !important;
+  }
+}

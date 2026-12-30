@@ -1,0 +1,30 @@
+{
+  "baseCurrency": "EUR",
+  "decimals": 0,
+  "availableTags": [],
+  "tagHealthWarnings": [],
+  "fxRates": {},
+  "fxRatesByDate": {},
+  "imports": { "appliedHashes": [] },
+  "importRules": [],
+  "yearTombstones": {},
+  "years": {
+    "2026": {
+      "type": "dynamic",
+      "groups": [
+        {
+          "name": "Income",
+          "type": "income",
+          "categories": [{ "name": "Work", "items": [{ "name": "Salary" }] }]
+        }
+      ],
+      "months": {
+        "1": {
+          "transactions": [{ "date": "2026-01-01", "amount": 100, "tag": "Salary" }],
+          "manualEntries": {},
+          "imports": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+report="$(python3 tools/privacy_audit.py --staged --fail-on findings)" || {
+  printf '%s\n' "$report" >&2
+  exit 1
+}

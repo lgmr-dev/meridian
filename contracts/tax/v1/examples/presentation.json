@@ -1,0 +1,313 @@
+{
+  "analysis_id": "example-analysis",
+  "views": [
+    {
+      "id": "summary",
+      "label": "Summary",
+      "year": 2024,
+      "variant": "engine",
+      "sections": [
+        {
+          "kind": "metrics",
+          "id": "totals",
+          "title": "Totals",
+          "items": [
+            {
+              "id": "taxable",
+              "label": "Taxable income",
+              "help": "The synthetic sum of all taxable items of the year.",
+              "cell": { "kind": "money", "value": "12345.67", "currency": "EUR", "scale": 2 }
+            },
+            {
+              "id": "withheld",
+              "label": "Tax withheld",
+              "help": "The synthetic tax that the payers withheld.",
+              "cell": { "kind": "money", "value": "-1234.50", "currency": "EUR", "scale": 2 }
+            },
+            {
+              "id": "rate",
+              "label": "Effective rate",
+              "help": "The synthetic tax divided by the taxable income.",
+              "cell": { "kind": "percent", "value": "0.2638", "scale": 2 }
+            },
+            {
+              "id": "missing",
+              "label": "Carry-over",
+              "help": "Unavailable in this example, so the host shows the unavailable text.",
+              "cell": { "kind": "money", "value": null, "currency": "EUR", "scale": 2 }
+            }
+          ]
+        },
+        {
+          "kind": "notices",
+          "id": "readiness",
+          "items": [
+            { "level": "info", "text": "This is a synthetic example of the tax contract.", "reference": null },
+            {
+              "level": "warning",
+              "text": "One source file has no year.",
+              "reference": { "label": "Read the rule", "path": "rules/source-years.md" }
+            },
+            { "level": "error", "text": "The synthetic payer B has a negative balance.", "reference": null }
+          ]
+        },
+        {
+          "kind": "markdown",
+          "id": "note",
+          "text": "## Method\n\nThe example sums **synthetic** items. See the [year rule](rules/source-years.md).\n\n<script>alert(1)</script>"
+        }
+      ]
+    },
+    {
+      "id": "income",
+      "label": "Income",
+      "year": 2024,
+      "sections": [
+        {
+          "kind": "table",
+          "id": "items",
+          "title": "Income items",
+          "columns": [
+            { "id": "date", "label": "Date", "help": null },
+            { "id": "payer", "label": "Payer", "help": "The synthetic payer of the item." },
+            { "id": "units", "label": "Units", "help": null },
+            { "id": "amount", "label": "Amount", "help": "The synthetic gross amount." }
+          ],
+          "rows": [
+            {
+              "id": "r1",
+              "cells": [
+                { "kind": "date", "value": "2025-03-14" },
+                { "kind": "text", "value": "Payer A" },
+                { "kind": "count", "value": "120" },
+                { "kind": "money", "value": "1000.00", "currency": "EUR", "scale": 2 }
+              ],
+              "detail": [
+                { "label": "Withheld", "cell": { "kind": "money", "value": "-263.75", "currency": "EUR", "scale": 2 } },
+                { "label": "Source", "cell": { "kind": "text", "value": "statement-2025.csv" } }
+              ]
+            },
+            {
+              "id": "r2",
+              "cells": [
+                { "kind": "date", "value": "2025-06-30" },
+                { "kind": "text", "value": "Payer B" },
+                { "kind": "count", "value": null },
+                { "kind": "money", "value": "11345.67", "currency": "EUR", "scale": 2 }
+              ],
+              "detail": null
+            },
+            {
+              "id": "r3",
+              "cells": [
+                { "kind": "date", "value": null },
+                { "kind": "text", "value": "Payer C (wrong scale)" },
+                { "kind": "count", "value": "3" },
+                { "kind": "money", "value": "10.5", "currency": "EUR", "scale": 2 }
+              ],
+              "detail": null
+            }
+          ]
+        },
+        {
+          "kind": "comparison",
+          "id": "check",
+          "title": "Engine and statement",
+          "left_label": "Engine",
+          "right_label": "Statement",
+          "rows": [
+            {
+              "id": "c1",
+              "label": "Taxable income",
+              "help": "The two synthetic results must agree.",
+              "left": { "kind": "money", "value": "12345.67", "currency": "EUR", "scale": 2 },
+              "right": { "kind": "money", "value": "12345.67", "currency": "EUR", "scale": 2 },
+              "difference": { "kind": "money", "value": "0.00", "currency": "EUR", "scale": 2 }
+            },
+            {
+              "id": "c2",
+              "label": "Tax withheld",
+              "help": null,
+              "left": { "kind": "money", "value": "-1234.50", "currency": "EUR", "scale": 2 },
+              "right": { "kind": "money", "value": null, "currency": "EUR", "scale": 2 },
+              "difference": { "kind": "money", "value": null, "currency": "EUR", "scale": 2 }
+            }
+          ]
+        },
+        { "kind": "source_viewer", "id": "statement", "title": "Statement", "source": "statement-2025.pdf" }
+      ]
+    },
+    {
+      "id": "filing",
+      "label": "Filing",
+      "sections": [
+        {
+          "kind": "form_lines",
+          "id": "lines",
+          "title": "Form lines",
+          "lines": [
+            {
+              "line": "7",
+              "label": "Income items",
+              "help": "The sum of the income items.",
+              "cell": { "kind": "money", "value": "12345.67", "currency": "EUR", "scale": 2 },
+              "reference": { "label": "Line 7", "path": "forms/line-7.md" }
+            },
+            {
+              "line": "8",
+              "label": "Losses",
+              "help": "Unavailable until a loss source exists.",
+              "cell": { "kind": "money", "value": null, "currency": "EUR", "scale": 2 },
+              "reference": null
+            }
+          ]
+        },
+        {
+          "kind": "download",
+          "id": "export",
+          "label": "Filing values",
+          "filename": "filing-2025.txt",
+          "content_type": "text/plain",
+          "content": "line 7: 12345.67\nline 8: unavailable\n"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "sections": [
+        {
+          "kind": "input_form",
+          "id": "settings",
+          "title": "Settings",
+          "fields": [
+            {
+              "id": "married",
+              "label": "Joint assessment",
+              "help": "A synthetic boolean setting.",
+              "kind": "boolean",
+              "scope": "owner",
+              "stored_type": "boolean"
+            },
+            {
+              "id": "churchRate",
+              "label": "Surcharge rate",
+              "help": "A synthetic enum stored as a JSON number.",
+              "kind": "enum",
+              "scope": "owner",
+              "stored_type": "number",
+              "options": [
+                { "value": 0, "label": "None" },
+                { "value": 0.08, "label": "8 %" },
+                { "value": 0.09, "label": "9 %" }
+              ]
+            },
+            {
+              "id": "allowance",
+              "label": "Allowance",
+              "help": "A synthetic decimal stored as a JSON number.",
+              "kind": "decimal",
+              "scope": "analysis",
+              "stored_type": "number",
+              "minimum": "0",
+              "maximum": "100000"
+            },
+            {
+              "id": "note",
+              "label": "Note",
+              "help": "A synthetic text field.",
+              "kind": "text",
+              "scope": "analysis",
+              "stored_type": "string"
+            },
+            {
+              "id": "noActivityYears",
+              "label": "Years without activity",
+              "help": "A synthetic year set stored as an integer array.",
+              "kind": "year_set",
+              "scope": "analysis",
+              "stored_type": "integer_array",
+              "years": [2023, 2024, 2025]
+            },
+            {
+              "id": "usedByYear",
+              "label": "Allowance used elsewhere",
+              "help": "One value for each year, stored as a string.",
+              "kind": "by_year",
+              "scope": "owner",
+              "stored_type": "object",
+              "years": [2024, 2025],
+              "value_kind": "decimal",
+              "value_stored_type": "string"
+            },
+            {
+              "id": "splitByYear",
+              "label": "Split periods",
+              "help": "Date-range rows for each year.",
+              "kind": "by_year_rows",
+              "scope": "owner",
+              "stored_type": "object",
+              "years": [2025],
+              "row_keys": [
+                { "id": "startDate", "label": "From", "kind": "date", "stored_type": "string" },
+                { "id": "endDate", "label": "To", "kind": "date", "stored_type": "string" },
+                { "id": "share", "label": "Share", "kind": "decimal", "stored_type": "number" }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "record_editor",
+          "id": "overrides",
+          "title": "Classification overrides",
+          "fields": [
+            {
+              "id": "category",
+              "label": "Category",
+              "help": "A synthetic category of the security.",
+              "kind": "enum",
+              "scope": "analysis",
+              "stored_type": "string",
+              "options": [
+                { "value": "equity", "label": "Equity" },
+                { "value": "mixed", "label": "Mixed" },
+                { "value": "other", "label": "Other" }
+              ]
+            },
+            {
+              "id": "share",
+              "label": "Equity share",
+              "help": "A synthetic percent of the fund in equities.",
+              "kind": "decimal",
+              "scope": "analysis",
+              "stored_type": "number",
+              "minimum": "0",
+              "maximum": "100"
+            }
+          ],
+          "records": [
+            { "key": "ZZ0000000001", "label": "Synthetic fund one", "values": { "category": "equity", "share": 100 }, "overridden": true },
+            { "key": "ZZ0000000002", "label": "Synthetic fund two", "values": { "category": "other" }, "overridden": false }
+          ],
+          "put_operation": "putOverride",
+          "delete_operation": "deleteOverride"
+        }
+      ]
+    }
+  ],
+  "years": [2024, 2025],
+  "variants": [
+    { "id": "engine", "label": "Engine" },
+    { "id": "statement", "label": "Statement" }
+  ],
+  "actions": [
+    { "id": "recompute", "label": "Compute again", "operation": "computeChain", "parameters": {}, "refresh_views": ["summary", "income"] },
+    { "id": "unknown", "label": "Not registered", "operation": "deleteEverything", "parameters": {}, "refresh_views": [] }
+  ],
+  "format_locale": "de-DE",
+  "classification_version": "example-1",
+  "source_fingerprints": {
+    "statement-2025.csv": "0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  "analysis_ids": ["example-analysis"]
+}

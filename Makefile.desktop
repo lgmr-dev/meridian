@@ -1,0 +1,116 @@
+.PHONY: app native-target tauri-setup tauri-dev tauri-sidecar tauri-build tauri-clean help
+
+SHELL  := /bin/bash
+PYTHON ?= python3.12
+VENV_DIR := .venv-desktop
+VENV   := $(VENV_DIR)/bin
+CARGO  ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
+SIGNED_MACOS_APP ?= $(HOME)/Applications/Meridian.app
+TAURI_PIN := $(shell tr -d '[:space:]' < desktop/tauri-cli.version)
+
+native-target:
+	@bash desktop/resolve-native-target.sh >/dev/null
+
+app: tauri-setup tauri-build
+	@echo ""
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		echo "Done! Verified app bundle is in: $(SIGNED_MACOS_APP)"; \
+	else \
+		echo "Done! App bundle is in: src-tauri/target/release/bundle/"; \
+		ls src-tauri/target/release/bundle/*/* 2>/dev/null | head -5 || true; \
+	fi
+
+tauri-setup: native-target
+	@if ! command -v rustc &>/dev/null && ! test -x $(HOME)/.cargo/bin/rustc; then \
+		echo "Installing Rust..."; \
+		curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y; \
+	else \
+		echo "Rust already installed: $$($(HOME)/.cargo/bin/rustc --version 2>/dev/null || rustc --version)"; \
+	fi
+	@command -v $(PYTHON) >/dev/null 2>&1 || { \
+		echo "ERROR: $(PYTHON) is required for the desktop build (pin: $$(cat .python-version))" >&2; \
+		exit 1; \
+	}
+	@want_minor="$$(cut -d. -f1,2 < .python-version)"; \
+	have_minor="$$($(PYTHON) -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"; \
+	[ "$$have_minor" = "$$want_minor" ] || { \
+		echo "ERROR: $(PYTHON) is $$have_minor; desktop requires Python $$want_minor.x" >&2; \
+		exit 1; \
+	}; \
+	if [ -x "$(VENV)/python" ]; then \
+		venv_minor="$$($(VENV)/python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"; \
+		if [ "$$venv_minor" != "$$want_minor" ]; then \
+			echo "Recreating $(VENV_DIR): Python $$venv_minor != $$want_minor"; \
+			rm -rf "$(VENV_DIR)"; \
+		fi; \
+	fi; \
+	[ -x "$(VENV)/python" ] || $(PYTHON) -m venv "$(VENV_DIR)"
+	@$(VENV)/pip install -q --require-hashes -r requirements.lock
+	@npm ci --silent
+	@want="$(TAURI_PIN)"; \
+	have="$$($(CARGO) tauri --version 2>/dev/null || true)"; \
+	if [ "$$have" != "tauri-cli $$want" ]; then \
+		echo "Installing exact Tauri CLI $$want (found: $${have:-missing})..."; \
+		$(CARGO) install tauri-cli --version "=$$want" --locked --force; \
+		have="$$($(CARGO) tauri --version 2>/dev/null || true)"; \
+	fi; \
+	[ "$$have" = "tauri-cli $$want" ] || { \
+		echo "ERROR: cargo-tauri is '$${have:-missing}'; expected tauri-cli $$want" >&2; \
+		exit 1; \
+	}; \
+	echo "Tauri CLI verified: $$have"
+	@if [ ! -f src-tauri/icons/icon.icns ]; then \
+		echo "Generating placeholder icons..."; \
+		bash desktop/generate-icons-placeholder.sh; \
+	fi
+	@echo "Setup complete."
+
+tauri-dev: native-target
+	@echo "Starting backend + Tauri dev mode..."
+	@trap 'kill 0' EXIT; \
+	$(VENV)/uvicorn server.api:app --reload --port 8000 & \
+	PATH="$(HOME)/.cargo/bin:$$PATH" npx tauri dev & \
+	wait
+
+tauri-sidecar: native-target
+	@echo "Building backend sidecar..."
+	PATH="$(VENV):$(HOME)/.cargo/bin:$$PATH" bash desktop/build-backend.sh
+
+tauri-build: tauri-sidecar
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		PYTHON_BIN="$(VENV)/python" bash desktop/smoke-macos-backend.sh; \
+	fi
+	@echo "Building Tauri app..."
+	@set -euo pipefail; \
+	target_info="$$(bash desktop/resolve-native-target.sh)"; \
+	read -r _ bundle <<<"$$target_info"; \
+	PATH="$(HOME)/.cargo/bin:$$PATH" $(CARGO) tauri build --bundles "$$bundle"
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		set -euo pipefail; \
+		APP=""; \
+		for candidate in src-tauri/target/release/bundle/macos/Meridian.app \
+			src-tauri/target/*/release/bundle/macos/Meridian.app; do \
+			[ -d "$$candidate" ] && { APP="$$candidate"; break; }; \
+		done; \
+		[ -n "$$APP" ] || { echo "ERROR: Meridian.app was not produced" >&2; exit 1; }; \
+		VERIFIED_APP="$(SIGNED_MACOS_APP)"; \
+		bash desktop/sign-macos-app.sh "$$APP" "$$VERIFIED_APP"; \
+		PATH="$(CURDIR)/$(VENV):$$PATH" PYTHON_BIN="$(VENV)/python" bash desktop/smoke-macos-app.sh "$$VERIFIED_APP"; \
+		bash desktop/verify-macos-app.sh "$$VERIFIED_APP"; \
+	fi
+
+tauri-clean:
+	rm -rf src-tauri/target
+	rm -rf src-tauri/binaries
+	rm -rf desktop/dist desktop/build
+	@echo "Cleaned Tauri + PyInstaller artifacts."
+
+help:
+	@echo "Meridian Desktop Build Targets"
+	@echo ""
+	@echo "  app             Setup + build everything (single command)"
+	@echo "  tauri-setup     Install prerequisites only (Rust, PyInstaller, Tauri CLI)"
+	@echo "  tauri-dev       Start dev mode (uvicorn + Tauri webview + Vite)"
+	@echo "  tauri-sidecar   Build backend sidecar binary only (PyInstaller)"
+	@echo "  tauri-build     Build sidecar + Tauri bundle (skips setup)"
+	@echo "  tauri-clean     Remove all build artifacts"

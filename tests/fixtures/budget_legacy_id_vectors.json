@@ -1,0 +1,93 @@
+[
+  {
+    "name": "group-bmp",
+    "kind": "group",
+    "parts": ["2026", 0, "Income"],
+    "payload": "[\"2026\",0,\"Income\"]",
+    "expectedId": "legacy-group-lldcbs"
+  },
+  {
+    "name": "group-supplementary",
+    "kind": "group",
+    "parts": ["2026", 0, "Income 😀"],
+    "payload": "[\"2026\",0,\"Income 😀\"]",
+    "expectedId": "legacy-group-hfctx3"
+  },
+  {
+    "name": "category-combining-controls",
+    "kind": "category",
+    "parts": ["2026", "group-id", 0, "Café \"quoted\"\nline"],
+    "payload": "[\"2026\",\"group-id\",0,\"Café \\\"quoted\\\"\\nline\"]",
+    "expectedId": "legacy-category-1c27d1q"
+  },
+  {
+    "name": "item-backslash-tab",
+    "kind": "item",
+    "parts": ["2026", "category-id", 1, "Control\t\\slash"],
+    "payload": "[\"2026\",\"category-id\",1,\"Control\\t\\\\slash\"]",
+    "expectedId": "legacy-item-msfzf4"
+  },
+  {
+    "name": "transaction-decimal",
+    "kind": "transaction",
+    "parts": ["2026", "1", 0, "2026-01-01", 1234.56, "EUR", "Synthetic", ""],
+    "payload": "[\"2026\",\"1\",0,\"2026-01-01\",1234.56,\"EUR\",\"Synthetic\",\"\"]",
+    "expectedId": "legacy-transaction-h62mvy"
+  },
+  {
+    "name": "transaction-integral-float",
+    "kind": "transaction",
+    "parts": ["2026", "1", 0, "2026-01-01", 100.0, "EUR", "Synthetic", ""],
+    "payload": "[\"2026\",\"1\",0,\"2026-01-01\",100,\"EUR\",\"Synthetic\",\"\"]",
+    "expectedId": "legacy-transaction-11rcdms"
+  },
+  {
+    "name": "transaction-negative-zero",
+    "kind": "transaction",
+    "parts": ["2026", "1", 0, "2026-01-01", -0.0, "EUR", "Synthetic", ""],
+    "payload": "[\"2026\",\"1\",0,\"2026-01-01\",0,\"EUR\",\"Synthetic\",\"\"]",
+    "expectedId": "legacy-transaction-1076pd3"
+  },
+  {
+    "name": "transaction-small-exponent",
+    "kind": "transaction",
+    "parts": ["2026", "1", 0, "2026-01-01", 1e-7, "EUR", "Synthetic", ""],
+    "payload": "[\"2026\",\"1\",0,\"2026-01-01\",1e-7,\"EUR\",\"Synthetic\",\"\"]",
+    "expectedId": "legacy-transaction-1xz17fj"
+  },
+  {
+    "name": "transaction-fixed-lower-threshold",
+    "kind": "transaction",
+    "parts": ["2026", "1", 0, "2026-01-01", 1e-6, "EUR", "Synthetic", ""],
+    "payload": "[\"2026\",\"1\",0,\"2026-01-01\",0.000001,\"EUR\",\"Synthetic\",\"\"]",
+    "expectedId": "legacy-transaction-165qgs8"
+  },
+  {
+    "name": "transaction-fixed-upper-range",
+    "kind": "transaction",
+    "parts": ["2026", "1", 0, "2026-01-01", 1e20, "EUR", "Synthetic", ""],
+    "payload": "[\"2026\",\"1\",0,\"2026-01-01\",100000000000000000000,\"EUR\",\"Synthetic\",\"\"]",
+    "expectedId": "legacy-transaction-1kp1y0k"
+  },
+  {
+    "name": "transaction-exponent-upper-threshold",
+    "kind": "transaction",
+    "parts": ["2026", "1", 0, "2026-01-01", 1e21, "EUR", "Synthetic", ""],
+    "payload": "[\"2026\",\"1\",0,\"2026-01-01\",1e+21,\"EUR\",\"Synthetic\",\"\"]",
+    "expectedId": "legacy-transaction-zkpuwl"
+  },
+  {
+    "name": "import-batch-supplementary",
+    "kind": "import-batch",
+    "parts": ["2026", "1", 0, "sha256:😀", "2026-08-09T12:34:56.000Z"],
+    "payload": "[\"2026\",\"1\",0,\"sha256:😀\",\"2026-08-09T12:34:56.000Z\"]",
+    "expectedId": "legacy-import-batch-1bjb7c0"
+  },
+  {
+    "name": "scalar-type-contract",
+    "kind": "scalar",
+    "parts": [null, true, false, "1", 1],
+    "payload": "[null,true,false,\"1\",1]",
+    "expectedId": "legacy-scalar-2eh2vf"
+  }
+]

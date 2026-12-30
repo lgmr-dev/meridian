@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+hooks="$(git rev-parse --git-common-dir)/hooks"
+mkdir -p "$hooks"
+for name in pre-commit pre-push; do
+  hook="$hooks/$name"
+  line="exec \"\$(git rev-parse --show-toplevel)/tools/hooks/$name\" \"\$@\""
+  if [[ ! -e "$hook" ]]; then
+    printf '#!/bin/sh\n%s\n' "$line" >"$hook"
+    chmod +x "$hook"
+  elif ! grep -qxF "$line" "$hook"; then
+    echo "$hook exists. Add this line to its end: $line" >&2
+    exit 1
+  fi
+done
+
+active="$(cd "$(git rev-parse --git-path hooks)" 2>/dev/null && pwd -P || true)"
+if [[ "$active" != "$(cd "$hooks" && pwd -P)" ]]; then
+  echo "core.hooksPath points to '$(git config core.hooksPath)'. The privacy hooks run only if that folder calls $hooks." >&2
+fi

@@ -1,0 +1,80 @@
+{
+  "baseCurrency": "EUR",
+  "decimals": 2,
+  "fxRates": {},
+  "fxRatesByDate": {},
+  "availableTags": [],
+  "tagHealthWarnings": [],
+  "imports": { "appliedHashes": [] },
+  "importRules": [],
+  "yearTombstones": {},
+  "years": {
+    "2022": {
+      "type": "static",
+      "groups": [
+        {
+          "name": "Income",
+          "type": "income",
+          "categories": [
+            {
+              "name": "Work",
+              "items": [
+                {
+                  "name": "Salary"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Living",
+          "type": "expense",
+          "categories": [
+            {
+              "name": "Home",
+              "items": [
+                {
+                  "name": "Rent"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Historical savings",
+          "type": "savings",
+          "categories": [
+            {
+              "name": "Reserve",
+              "items": [
+                {
+                  "name": "Contribution"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Optional",
+          "type": "discretionary",
+          "categories": [
+            {
+              "name": "Leisure",
+              "items": [
+                {
+                  "name": "Outings"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "values": {
+        "Salary": [1000, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "Rent": [-300, -200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "Contribution": [-100, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "Outings": [-50, -25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      }
+    }
+  }
+}

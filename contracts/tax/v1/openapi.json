@@ -1,0 +1,1749 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Meridian tax plug-in",
+    "version": "1.0.0",
+    "summary": "Operations of a tax-territory plug-in and the typed presentation that the host renders.",
+    "description": "A tax plug-in implements the plug-in runtime contract (../../plugin-runtime/v1/openapi.json) and the operations of this file for one territory. Each operation is POST /v1/<operationId>. The plug-in owns the source files, ingest, overrides, carry-over, exports, batches, normalization and its result cache. The host keeps the stored analyses and their config, and renders only the typed sections of a Presentation. No section carries a script, raw HTML, a style sheet, a file input or a fetch URL. Money is a decimal string quantized to the scale that the cell declares; a missing value is null, never zero. Each request carries locale; the plug-in returns its labels in that locale and falls back to en. Each compute operation accepts cache_only: the plug-in then returns the cached presentation when its cache key matches, or {\"status\": \"not_cached\"}. The cache key includes the plug-in version, the contract revision and the locale.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/v1/listSources": {
+      "post": {
+        "operationId": "listSources",
+        "summary": "List the source files and their fingerprints",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/LocaleOnly"
+        },
+        "responses": {
+          "200": {
+            "description": "The source files of the territory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/putSource": {
+      "post": {
+        "operationId": "putSource",
+        "summary": "Store uploaded source files",
+        "description": "The host keeps the Origin check, the 50 MB limit and the file-name check. The plug-in validates a temporary file before it replaces a file. The request has no target analysis.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["files"],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "contentMediaType": "application/octet-stream"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result for each file. name is the final name, also after a rename.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["results"],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["name", "status", "code", "warnings"],
+                        "properties": {
+                          "name": {
+                            "$ref": "#/components/schemas/SourceName"
+                          },
+                          "status": {
+                            "enum": ["stored", "rejected"]
+                          },
+                          "code": {
+                            "type": ["string", "null"]
+                          },
+                          "warnings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/deleteSource": {
+      "post": {
+        "operationId": "deleteSource",
+        "summary": "Delete one source file",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/SourceByName"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Done"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/getSourceContent": {
+      "post": {
+        "operationId": "getSourceContent",
+        "summary": "Read one source document",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/SourceByName"
+        },
+        "responses": {
+          "200": {
+            "description": "The document. The host streams it and accepts only application/pdf.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/pdf"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/analysisForm": {
+      "post": {
+        "operationId": "analysisForm",
+        "summary": "The input schema, defaults and years of one candidate analysis",
+        "description": "The analysis can be empty. Create and the flat-shape step call it with the candidate that the host just built.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["analysis", "locale"],
+                "properties": {
+                  "analysis": {
+                    "$ref": "#/components/schemas/Analysis"
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The form of the analysis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisForm"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/discoverAnalyses": {
+      "post": {
+        "operationId": "discoverAnalyses",
+        "summary": "Normalize the stored analyses and discover automatic analyses",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["analyses", "dismissed", "revision", "locale"],
+                "properties": {
+                  "analyses": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Analysis"
+                    }
+                  },
+                  "dismissed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "write_back is one flag for the whole response: when it is true, the host writes the normalized fields of each analysis. For each stored automatic analysis, auto gives csvFiles, pwcFiles, owner_key, owner_type, year and auto. added holds each new discovered analysis with its defaults and inherited settings. Ids stay auto-{owner}-{year}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["revision", "write_back", "normalized", "auto", "added"],
+                  "properties": {
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "write_back": {
+                      "type": "boolean"
+                    },
+                    "normalized": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object"
+                      }
+                    },
+                    "auto": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object"
+                      }
+                    },
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Analysis"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/computeChain": {
+      "post": {
+        "operationId": "computeChain",
+        "summary": "Compute the full year chain of one analysis",
+        "description": "The plug-in refuses married and cross-owner cases, as the in-tree engine does today.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["analysis", "locale", "cache_only"],
+                "properties": {
+                  "analysis": {
+                    "$ref": "#/components/schemas/Analysis"
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  },
+                  "cache_only": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A presentation, or not_cached for a cache_only request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Presentation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotCached"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/computeBatch": {
+      "post": {
+        "operationId": "computeBatch",
+        "summary": "Compute a multi-owner batch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["analyses", "analysis_ids", "locale", "cache_only"],
+                "properties": {
+                  "analyses": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Analysis"
+                    }
+                  },
+                  "analysis_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  },
+                  "cache_only": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One presentation for each requested analysis id. The plug-in maps each member analysis to its representative.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["presentations", "classification_version", "source_fingerprints", "analysis_ids"],
+                      "properties": {
+                        "presentations": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Presentation"
+                          }
+                        },
+                        "classification_version": {
+                          "type": "string"
+                        },
+                        "source_fingerprints": {
+                          "$ref": "#/components/schemas/Fingerprints"
+                        },
+                        "analysis_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotCached"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/export": {
+      "post": {
+        "operationId": "export",
+        "summary": "Export the filing values of one year",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["mode", "analysis_id", "year", "locale"],
+                "description": "Single mode carries analysis. Batch mode carries analyses; the plug-in plans the batch.",
+                "properties": {
+                  "mode": {
+                    "enum": ["single", "batch"]
+                  },
+                  "analysis_id": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "$ref": "#/components/schemas/Year"
+                  },
+                  "analysis": {
+                    "$ref": "#/components/schemas/Analysis"
+                  },
+                  "analyses": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Analysis"
+                    }
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The export as sections, with a download section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["sections"],
+                  "properties": {
+                    "sections": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Section"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/referenceTree": {
+      "post": {
+        "operationId": "referenceTree",
+        "summary": "The tree of reference documents, with display titles",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/LocaleOnly"
+        },
+        "responses": {
+          "200": {
+            "description": "The tree.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["nodes"],
+                  "properties": {
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReferenceNode"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/referenceDoc": {
+      "post": {
+        "operationId": "referenceDoc",
+        "summary": "One reference document as Markdown",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "locale"],
+                "properties": {
+                  "path": {
+                    "$ref": "#/components/schemas/ReferencePath"
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The document. The host renders Markdown with raw HTML off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["path", "title", "markdown"],
+                  "properties": {
+                    "path": {
+                      "$ref": "#/components/schemas/ReferencePath"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "maxLength": 5242880
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/referenceSearch": {
+      "post": {
+        "operationId": "referenceSearch",
+        "summary": "Search the reference documents",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["query", "locale"],
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "locale": {
+                    "$ref": "#/components/schemas/Locale"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The matches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["results"],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["path", "title", "snippet"],
+                        "properties": {
+                          "path": {
+                            "$ref": "#/components/schemas/ReferencePath"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "snippet": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/listOverrides": {
+      "post": {
+        "operationId": "listOverrides",
+        "summary": "The classification overrides and their editor",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/LocaleOnly"
+        },
+        "responses": {
+          "200": {
+            "description": "The classification version and the record_editor section. The editor needs no compute result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["classification_version", "record_editor"],
+                  "properties": {
+                    "classification_version": {
+                      "type": "string"
+                    },
+                    "record_editor": {
+                      "$ref": "#/components/schemas/RecordEditorSection"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/putOverride": {
+      "post": {
+        "operationId": "putOverride",
+        "summary": "Set the classification override of one security",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["isin", "values"],
+                "properties": {
+                  "isin": {
+                    "$ref": "#/components/schemas/Isin"
+                  },
+                  "values": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ClassificationVersion"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/v1/deleteOverride": {
+      "post": {
+        "operationId": "deleteOverride",
+        "summary": "Remove the classification override of one security",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["isin"],
+                "properties": {
+                  "isin": {
+                    "$ref": "#/components/schemas/Isin"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ClassificationVersion"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "requestBodies": {
+      "LocaleOnly": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["locale"],
+              "properties": {
+                "locale": {
+                  "$ref": "#/components/schemas/Locale"
+                }
+              }
+            }
+          }
+        }
+      },
+      "SourceByName": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": {
+                  "$ref": "#/components/schemas/SourceName"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "An RFC 9457 problem.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "../../plugin-runtime/v1/openapi.json#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Done": {
+        "description": "The operation completed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["done"],
+              "properties": {
+                "done": {
+                  "const": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "ClassificationVersion": {
+        "description": "The new classification version.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["classification_version"],
+              "properties": {
+                "classification_version": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Locale": {
+        "enum": ["en", "pt-BR"]
+      },
+      "Year": {
+        "type": "integer",
+        "minimum": 1900,
+        "maximum": 2200
+      },
+      "Isin": {
+        "type": "string",
+        "pattern": "^[A-Z]{2}[A-Z0-9]{9}[0-9]$"
+      },
+      "SourceName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "ReferencePath": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "pattern": "^(?!.*\\.\\.)[A-Za-z0-9_-][A-Za-z0-9_./-]*$",
+        "description": "A relative path of a reference document. It does not contain \"..\"."
+      },
+      "Fingerprints": {
+        "type": "object",
+        "description": "SHA-256 of each source file, by name.",
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "Analysis": {
+        "type": "object",
+        "description": "A stored analysis, sent without change. territory is an uppercase ISO 3166-1 alpha-2 code; a missing territory loads as DE in the host. The plug-in owns the meaning of the other fields."
+      },
+      "SourceList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sources", "years"],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "kind", "sha256", "size", "year"],
+              "properties": {
+                "name": {
+                  "$ref": "#/components/schemas/SourceName"
+                },
+                "kind": {
+                  "enum": ["statement", "document"]
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "year": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Year"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Year"
+            }
+          }
+        }
+      },
+      "AnalysisForm": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fields", "defaults", "years", "normalized_fields"],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputField"
+            }
+          },
+          "defaults": {
+            "type": "object"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Year"
+            }
+          },
+          "normalized_fields": {
+            "type": "array",
+            "description": "The stored fields that discoverAnalyses may write back.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "NotCached": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "const": "not_cached"
+          }
+        }
+      },
+      "Presentation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "analysis_id",
+          "views",
+          "years",
+          "variants",
+          "actions",
+          "format_locale",
+          "classification_version",
+          "source_fingerprints",
+          "analysis_ids"
+        ],
+        "description": "The presentation envelope. The host renders only these fields. It compares classification_version, source_fingerprints and analysis_ids with its own state and shows no result on a mismatch.",
+        "properties": {
+          "analysis_id": {
+            "type": "string"
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label", "sections"],
+              "description": "A view with year shows the result of that tax year only, and its year is in years. A view with variant shows that variant only, and its variant is the id of an entry of variants. A view without year applies to each year, and a view without variant applies to each variant. The host shows a view when each of year and variant that the view has equals the selection of the user.",
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "year": {
+                  "$ref": "#/components/schemas/Year"
+                },
+                "variant": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Section"
+                  }
+                }
+              }
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Year"
+            }
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label"],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            }
+          },
+          "format_locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+            "description": "The locale for number formats, for example de-DE."
+          },
+          "classification_version": {
+            "type": "string"
+          },
+          "source_fingerprints": {
+            "$ref": "#/components/schemas/Fingerprints"
+          },
+          "analysis_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+      },
+      "Action": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "operation", "parameters", "refresh_views"],
+        "description": "The host runs only a registered operation id of this family.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "refresh_views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        }
+      },
+      "Reference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "path"],
+        "description": "A link that the host opens with referenceDoc.",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "path": {
+            "$ref": "#/components/schemas/ReferencePath"
+          }
+        }
+      },
+      "Cell": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value", "currency", "scale"],
+            "properties": {
+              "kind": {
+                "const": "money"
+              },
+              "value": {
+                "$ref": "#/components/schemas/NullableDecimal"
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "scale": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6,
+                "description": "The number of fraction digits of value. The host rejects a value with another scale."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value", "scale"],
+            "properties": {
+              "kind": {
+                "const": "percent"
+              },
+              "value": {
+                "$ref": "#/components/schemas/NullableDecimal"
+              },
+              "scale": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6,
+                "description": "value is a fraction (0.25 is 25 %). scale is the number of fraction digits of the shown percent."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value"],
+            "properties": {
+              "kind": {
+                "const": "count"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^-?\\d+$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value"],
+            "properties": {
+              "kind": {
+                "const": "date"
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "$ref": "../../plugin-runtime/v1/openapi.json#/components/schemas/Date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value"],
+            "properties": {
+              "kind": {
+                "const": "text"
+              },
+              "value": {
+                "type": ["string", "null"]
+              }
+            }
+          }
+        ]
+      },
+      "NullableDecimal": {
+        "oneOf": [
+          {
+            "$ref": "../../plugin-runtime/v1/openapi.json#/components/schemas/Decimal"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Section": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MetricsSection"
+          },
+          {
+            "$ref": "#/components/schemas/TableSection"
+          },
+          {
+            "$ref": "#/components/schemas/FormLinesSection"
+          },
+          {
+            "$ref": "#/components/schemas/NoticesSection"
+          },
+          {
+            "$ref": "#/components/schemas/ComparisonSection"
+          },
+          {
+            "$ref": "#/components/schemas/SourceViewerSection"
+          },
+          {
+            "$ref": "#/components/schemas/MarkdownSection"
+          },
+          {
+            "$ref": "#/components/schemas/RecordEditorSection"
+          },
+          {
+            "$ref": "#/components/schemas/InputFormSection"
+          },
+          {
+            "$ref": "#/components/schemas/DownloadSection"
+          }
+        ]
+      },
+      "MetricsSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "title", "items"],
+        "properties": {
+          "kind": {
+            "const": "metrics"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label", "help", "cell"],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "help": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The text of the InfoTip."
+                },
+                "cell": {
+                  "$ref": "#/components/schemas/Cell"
+                }
+              }
+            }
+          }
+        }
+      },
+      "TableSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "title", "columns", "rows"],
+        "description": "The host pages a table of more than 2,000 rows.",
+        "properties": {
+          "kind": {
+            "const": "table"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "columns": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label", "help"],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "help": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "cells", "detail"],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "cells": {
+                  "type": "array",
+                  "description": "One cell for each column, in order.",
+                  "items": {
+                    "$ref": "#/components/schemas/Cell"
+                  }
+                },
+                "detail": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["label", "cell"],
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "cell": {
+                            "$ref": "#/components/schemas/Cell"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "FormLinesSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "title", "lines"],
+        "properties": {
+          "kind": {
+            "const": "form_lines"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["line", "label", "help", "cell", "reference"],
+              "properties": {
+                "line": {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                "label": {
+                  "type": "string"
+                },
+                "help": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cell": {
+                  "$ref": "#/components/schemas/Cell"
+                },
+                "reference": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Reference"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "NoticesSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "items"],
+        "properties": {
+          "kind": {
+            "const": "notices"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["level", "text", "reference"],
+              "properties": {
+                "level": {
+                  "enum": ["info", "warning", "error"]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reference": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Reference"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "ComparisonSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "title", "left_label", "right_label", "rows"],
+        "properties": {
+          "kind": {
+            "const": "comparison"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "left_label": {
+            "type": "string"
+          },
+          "right_label": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label", "help", "left", "right", "difference"],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "help": {
+                  "type": ["string", "null"]
+                },
+                "left": {
+                  "$ref": "#/components/schemas/Cell"
+                },
+                "right": {
+                  "$ref": "#/components/schemas/Cell"
+                },
+                "difference": {
+                  "$ref": "#/components/schemas/Cell"
+                }
+              }
+            }
+          }
+        }
+      },
+      "SourceViewerSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "title", "source"],
+        "description": "The host builds the territory route from the source name. In the packaged app the host shows that the viewer is unavailable.",
+        "properties": {
+          "kind": {
+            "const": "source_viewer"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceName"
+          }
+        }
+      },
+      "MarkdownSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "text"],
+        "description": "Markdown with raw HTML off. Links name a reference path, not a URL.",
+        "properties": {
+          "kind": {
+            "const": "markdown"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1048576
+          }
+        }
+      },
+      "RecordEditorSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "title", "fields", "records", "put_operation", "delete_operation"],
+        "description": "Editable records, for example classification overrides. The host saves a record with put_operation and removes it with delete_operation. The host does not save a record while a field of the record shows an alert.",
+        "properties": {
+          "kind": {
+            "const": "record_editor"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputField"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "label", "values", "overridden"],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "object"
+                },
+                "overridden": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "put_operation": {
+            "const": "putOverride"
+          },
+          "delete_operation": {
+            "const": "deleteOverride"
+          }
+        }
+      },
+      "InputFormSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "title", "fields"],
+        "description": "The host renders the fields with the values of the stored analysis and writes the declared stored types.",
+        "properties": {
+          "kind": {
+            "const": "input_form"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputField"
+            }
+          }
+        }
+      },
+      "StoredType": {
+        "enum": ["boolean", "number", "integer", "string", "integer_array"]
+      },
+      "ValueKind": {
+        "enum": ["boolean", "enum", "decimal", "text", "date"]
+      },
+      "RowKeyKind": {
+        "enum": ["boolean", "decimal", "text", "date"],
+        "description": "The kind of a by_year_rows row key. A row key has no options, so the kind enum is not permitted."
+      },
+      "InputField": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "help", "kind", "scope", "stored_type"],
+        "description": "kind boolean, enum, decimal and text store one value of stored_type. year_set stores an integer_array. by_year stores an object from year to a value of value_kind and value_stored_type. by_year_rows stores an object from year to a list of rows with row_keys. minimum and maximum are inclusive bounds of a decimal value: the value of kind decimal, or each year value of by_year with value_kind decimal. The host compares the entered decimal exactly. For stored_type number, or value_stored_type number of a by_year value, it also compares the stored JSON number exactly. A decimal value stores a number, an integer or a string. It rejects a value outside the bounds, shows an alert that names the bounds and stores nothing. The plug-in still validates each request itself.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "help": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The text of the InfoTip."
+          },
+          "kind": {
+            "enum": ["boolean", "enum", "decimal", "text", "year_set", "by_year", "by_year_rows"]
+          },
+          "scope": {
+            "enum": ["analysis", "owner"]
+          },
+          "stored_type": {
+            "enum": ["boolean", "number", "integer", "string", "integer_array", "object"]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "label"],
+              "properties": {
+                "value": {
+                  "type": ["string", "number", "boolean"]
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "minimum": {
+            "$ref": "../../plugin-runtime/v1/openapi.json#/components/schemas/Decimal"
+          },
+          "maximum": {
+            "$ref": "../../plugin-runtime/v1/openapi.json#/components/schemas/Decimal"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Year"
+            }
+          },
+          "value_kind": {
+            "$ref": "#/components/schemas/ValueKind"
+          },
+          "value_stored_type": {
+            "$ref": "#/components/schemas/StoredType"
+          },
+          "row_keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label", "kind", "stored_type"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/RowKeyKind"
+                },
+                "stored_type": {
+                  "$ref": "#/components/schemas/StoredType"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DownloadSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "label", "filename", "content_type", "content"],
+        "description": "The host makes the download from content. For a text type it also shows a copy control.",
+        "properties": {
+          "kind": {
+            "const": "download"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+          },
+          "content_type": {
+            "enum": ["text/plain", "text/csv", "application/json", "application/xml"]
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 5242880
+          }
+        }
+      },
+      "ReferenceNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "title", "children"],
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/ReferencePath"
+          },
+          "title": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceNode"
+            }
+          }
+        }
+      }
+    }
+  }
+}

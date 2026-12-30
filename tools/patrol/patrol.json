@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "forge": { "kind": "github", "base": "main" },
+  "mode": "paused",
+  "lead": "opus",
+  "review": "both",
+  "scan": { "max_findings": 10 },
+  "budget": { "plans_per_run": 2, "fixes_per_day": 1, "council_calls_per_run": 60 },
+  "council": { "seats": ["fable", "astra", "muse"], "threshold": 9.0, "rounds": 3, "triage_quorum": 2 },
+  "limits": { "attempts": 3, "lock_stale_minutes": 120, "max_files": 40, "max_lines": 2000 },
+  "ranking": {
+    "groups": [
+      { "name": "money, tax or persisted data", "impact": 5, "examples": ["a wrong tax total", "a saved value that changes on load"] },
+      { "name": "security", "impact": 5, "examples": ["a mutation without the Origin check", "a port bound to the LAN"] },
+      { "name": "data loss", "impact": 4, "examples": ["a config write that drops a field", "a corrupt file replaced"] },
+      { "name": "crash", "impact": 3, "examples": ["a tab that throws on load", "a sidecar that does not start"] },
+      { "name": "other", "impact": 1, "examples": ["a wrong label", "a missing InfoTip"] }
+    ]
+  },
+  "owner_gates": [
+    { "paths": ["server/", "src/", "src-tauri/src/", "desktop/strategy-source-manifest.json", "requirements"], "reason": "owner live test" },
+    { "paths": ["Makefile", "tools/security-gate.sh"], "reason": "changes what CI runs" }
+  ],
+  "commands": { "install": "make install", "check": "make check", "proof": "make ci" },
+  "merge": { "method": "squash", "required_checks": ["ci", "desktop-macos-app", "DCO"] }
+}

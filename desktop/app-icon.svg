@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <path id="body" d="M310 100H714C787 100 831 123 866 158S924 237 924 310V714C924 787 901 831 866 866S787 924 714 924H310C237 924 193 901 158 866S100 787 100 714V310C100 237 123 193 158 158S237 100 310 100Z"/>
+    <linearGradient id="tile" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#26233a"/>
+      <stop offset="1" stop-color="#191724"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e0def4" stop-opacity="0.30"/>
+      <stop offset="0.5" stop-color="#e0def4" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#e0def4" stop-opacity="0.10"/>
+    </linearGradient>
+    <clipPath id="clip"><use href="#body"/></clipPath>
+    <clipPath id="end"><rect width="880" height="1024"/></clipPath>
+  </defs>
+  <use href="#body" fill="url(#tile)"/>
+  <path d="M512 576C624 536 748 376 880 256V688C748 656 624 602 512 576Z" fill="#6aa6ba" fill-opacity="0.42"/>
+  <path d="M512 576C624 556 748 440 880 330V584C748 594 624 586 512 576Z" fill="#9ccfd8" fill-opacity="0.40"/>
+  <path d="M144 576H512C624 568 768 488 904 400" clip-path="url(#end)" fill="none" stroke="#e0def4" stroke-width="48"/>
+  <circle cx="512" cy="576" r="96" fill="url(#tile)"/>
+  <circle cx="512" cy="576" r="64" fill="#f6c177"/>
+  <use href="#body" fill="none" stroke="url(#rim)" stroke-width="12" clip-path="url(#clip)"/>
+</svg>

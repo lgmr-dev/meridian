@@ -1,0 +1,47 @@
+@media (max-width: 720px) {
+  .networth-shell button,
+  .networth-shell [role="button"] {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+  .networth-shell th[role="button"] {
+    height: 44px;
+  }
+
+  .networth-shell td > span[role="button"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .networth-shell .networth-check-row {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .networth-shell .networth-base-currency input {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+
+  .networth-shell .networth-cashflow-table input,
+  .networth-shell .networth-cashflow-table select {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+
+  .networth-shell .networth-cashflow-note {
+    min-width: 96px;
+  }
+}
+
+.networth-account-delete:focus-visible {
+  opacity: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .networth-snapshot-caret {
+    transition: none !important;
+  }
+}

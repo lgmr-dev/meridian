@@ -109,7 +109,7 @@ async def test_deep_health_verifies_frozen_scientific_stack(client):
 @pytest.mark.asyncio
 async def test_deep_health_reports_failing_module(client, monkeypatch):
     def fail_probe() -> None:
-        raise ImportError("missing bundled module")
+        raise ImportError("/opt/bundle/numpy.so: undefined symbol")
 
     monkeypatch.setattr(status_routes, "_DEEP_HEALTH_CHECKS", (("example.missing", fail_probe),))
 
@@ -119,6 +119,6 @@ async def test_deep_health_reports_failing_module(client, monkeypatch):
     assert resp.json() == {
         "status": "unhealthy",
         "module": "example.missing",
-        "error": "ImportError: missing bundled module",
+        "error": "ImportError",
         "verified": [],
     }

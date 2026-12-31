@@ -1,3 +1,4 @@
+import logging
 import os
 import time
 from collections.abc import Callable
@@ -6,6 +7,8 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from server.platform import runtime
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -87,12 +90,13 @@ def deep_health() -> JSONResponse:
         try:
             check()
         except Exception as exc:
+            logger.exception("Deep health check failed for %s", module_name)
             return JSONResponse(
                 status_code=503,
                 content={
                     "status": "unhealthy",
                     "module": module_name,
-                    "error": f"{type(exc).__name__}: {exc}",
+                    "error": type(exc).__name__,
                     "verified": verified,
                 },
             )

@@ -27,6 +27,8 @@ STRATEGY_HISTORY_START = "1990-01-01"
 
 _NETWORK_TIMEOUT_SECONDS = 30
 
+_CPI_MONTH_WITHOUT_SURVEY = pd.Period("2025-10", freq="M")
+
 _CACHE_TICKER_RE = re.compile(r"^[A-Z0-9.\-^]+$")
 
 _PRICE_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
@@ -140,6 +142,25 @@ def _validate_reusable_cpi_levels(levels: pd.Series) -> pd.Series:
         raise ValueError("CPI history requires at least two complete monthly levels")
     _monthly_inflation_rates(validated.resample("ME").last(), "CPI")
     return validated
+
+
+def _estimate_cpi_month_without_survey(cpi: pd.DataFrame) -> pd.DataFrame:
+    """Fill October 2025 as BLS does: https://www.bls.gov/cpi/factsheets/approximating-missing-data.htm"""
+    levels = pd.to_numeric(cpi["CPI"], errors="coerce")
+    periods = pd.to_datetime(cpi["Date"], errors="coerce").dt.to_period("M")
+    neighbours = levels[periods.isin([_CPI_MONTH_WITHOUT_SURVEY - 1, _CPI_MONTH_WITHOUT_SURVEY + 1])]
+    if len(neighbours) != 2 or not (np.isfinite(neighbours) & (neighbours > 0)).all():
+        return cpi.assign(Estimated=False)
+    estimated = (periods == _CPI_MONTH_WITHOUT_SURVEY) & cpi["CPI"].isna()
+    return cpi.assign(CPI=cpi["CPI"].mask(estimated, math.sqrt(neighbours.prod())), Estimated=estimated)
+
+
+def estimated_cpi_months(data_dir: str, first: pd.Timestamp, last: pd.Timestamp) -> list[str]:
+    cpi = pd.read_csv(_inflation_csv_path(data_dir))
+    if "Estimated" not in cpi:
+        return []
+    months = pd.to_datetime(cpi.loc[cpi["Estimated"].eq(True), "Date"]).dt.to_period("M")
+    return [str(month) for month in months if month + 1 >= first.to_period("M") and month <= last.to_period("M")]
 
 
 def _complete_cpi_prefix(levels: pd.Series) -> pd.Series:
@@ -686,10 +707,11 @@ def download_cpi(data_dir: str, start: str = STRATEGY_HISTORY_START, max_age_hou
         cpi = cpi.rename(columns=col_map)
         if "Date" not in cpi.columns or "CPI" not in cpi.columns:
             cpi.columns = ["Date", "CPI"] + list(cpi.columns[2:])
-        cpi = cpi[["Date", "CPI"]]
+        cpi = _estimate_cpi_month_without_survey(cpi[["Date", "CPI"]])
         prefix = _complete_cpi_prefix(pd.Series(cpi["CPI"].to_numpy(), index=cpi["Date"]))
         out = prefix.rename("CPI").reset_index().rename(columns={prefix.index.name or "index": "Date"})
-        _atomic_write_dataframe_csv(out[["Date", "CPI"]], write_path, index=False)
+        out["Estimated"] = cpi["Estimated"].iloc[: len(out)].to_numpy()
+        _atomic_write_dataframe_csv(out[["Date", "CPI", "Estimated"]], write_path, index=False)
         Path(tmp_path).unlink(missing_ok=True)
         return write_path
     except Exception as e:

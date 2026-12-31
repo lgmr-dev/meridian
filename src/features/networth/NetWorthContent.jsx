@@ -33,6 +33,7 @@ import {
   canonicalAssetClassName,
   accountSourceMode,
   hierarchyCategoryKeyMatches,
+  planSnapshotDelete,
   snapshotDestructiveIdentitySet,
 } from "./useNetWorthConfig";
 import AccountDetail from "./AccountDetail";
@@ -219,6 +220,7 @@ const ACCOUNT_TREE_INDENT = {
   holdings: 48,
 };
 
+const ACCOUNT_TREE_NAME_TEXT_OFFSET = 62;
 const ACCOUNT_TREE_NAME_COL_WIDTH = 260;
 const ACCOUNT_TREE_ACTION_COL_WIDTH = 36;
 const ACCOUNT_TREE_MIN_COLUMN_SCALE = 0.85;
@@ -386,18 +388,15 @@ function DraggableColumnHeader({ id, droppableId, dragProvided, dragSnapshot }) 
     >
       <span
         style={{
-          display: "inline-flex",
+          display: "flex",
           alignItems: "center",
-          justifyContent:
-            id.startsWith("cur:") || id.startsWith("agg:") || id === "pct"
-              ? "flex-end"
-              : "flex-start",
+          flexDirection: isAccountTreeMetaColumn(id) ? "row" : "row-reverse",
           gap: 6,
-          width: "100%",
           minWidth: 0,
+          position: "relative",
         }}
       >
-        <span>{columnHeaderLabel(id)}</span>
+        <span style={{ whiteSpace: "nowrap" }}>{columnHeaderLabel(id)}</span>
         {columnHeaderInfo(id) && (
           <span
             style={{ display: "inline-flex", alignItems: "center", height: 16, textAlign: "left" }}
@@ -408,9 +407,9 @@ function DraggableColumnHeader({ id, droppableId, dragProvided, dragSnapshot }) 
         <span
           aria-hidden="true"
           style={{
-            display: "inline-block",
+            position: "absolute",
+            [isAccountTreeMetaColumn(id) ? "right" : "left"]: -8,
             width: 12,
-            flex: "0 0 12px",
             color: C.muted,
             opacity: showGrip ? 0.75 : 0,
             transition: "opacity 120ms ease",
@@ -468,7 +467,7 @@ function accountTreeColumnWidth(id) {
   if (id === "agg:costBasis") return 116;
   if (id === "agg:value") return 112;
   if (id === "agg:pl") return 108;
-  if (id === "pct") return 84;
+  if (id === "pct") return 102;
   if (id === "assetClass") return 116;
   if (id === "tags") return 152;
   return 96;
@@ -497,6 +496,92 @@ function accountTreeColumnWeight(columns, hasActionColumn) {
     columns.reduce((sum, id) => sum + accountTreeLayoutColumnWidth(id), 0) +
     (hasActionColumn ? ACCOUNT_TREE_ACTION_COL_WIDTH : 0)
   );
+}
+
+function isAccountTreeMetaColumn(id) {
+  return id === "assetClass" || id === "tags";
+}
+
+function accountTreeResponsiveCss(columns) {
+  const cell = (index) => `:is(td:not([colspan]), th):nth-child(${index + 2})`;
+  const row = ".networth-account-tree > :is(thead, tbody) > tr";
+  const numericColumns = columns.filter((id) => !isAccountTreeMetaColumn(id));
+  const numericTotal = accountTreeColumnWeight(numericColumns, true);
+  const share = (weight) => `${((100 * weight) / numericTotal).toFixed(4)}%`;
+  const tableMinWidth = accountTreeColumnWeight(columns, true);
+  const foldedMinWidth = Math.ceil(numericTotal * ACCOUNT_TREE_MIN_COLUMN_SCALE);
+  const actionCell = cell(columns.length);
+  return `
+    @container networth-accounts (max-width: ${tableMinWidth - 0.02}px) {
+      .networth-account-tree, .networth-account-tree > :is(thead, tbody) { display: block; }
+      .networth-account-tree > colgroup { display: none; }
+      ${row}:not(:has(> td[colspan])) {
+        display: flex !important; flex-wrap: wrap; align-items: center;
+        background: var(--account-row-background, transparent) !important;
+        border-top: var(--account-row-divider, 0);
+        border-bottom: 1px solid ${C.border};
+      }
+      ${row}:has(> td[colspan]), .networth-account-tree > tbody > tr > td[colspan] { display: block; }
+      ${row} > :is(td:not([colspan]), th) {
+        box-sizing: border-box; min-width: 0 !important;
+        background: transparent !important;
+        border-top: 0 !important; border-bottom: 0 !important;
+      }
+      .networth-account-tree > tbody > tr:not(:has(> td[colspan]))::before {
+        content: ""; order: 2; flex: 0 0 var(--account-row-indent, 8px);
+      }
+      ${columns
+        .map((id, index) =>
+          isAccountTreeMetaColumn(id)
+            ? `${row} > ${cell(index)} { order: 3; display: flex; align-items: center; flex: 0 1 auto; padding: 0 12px 4px 0 !important; }
+               ${row} > ${cell(index)}:is(:empty, th) { display: none; }`
+            : `${row} > ${cell(index)} { order: 0; flex: 0 0 ${share(accountTreeLayoutColumnWidth(id))}; }`
+        )
+        .join("\n")}
+      ${row} > :first-child { order: 0; flex: 1 1 calc(${share(ACCOUNT_TREE_NAME_COL_WIDTH)} - 1px); }
+      ${row} > ${actionCell} { order: 1; flex: 0 0 ${share(ACCOUNT_TREE_ACTION_COL_WIDTH)}; }
+    }
+    @container networth-accounts (max-width: ${foldedMinWidth - 0.02}px) {
+      .networth-account-tree > thead { display: none; }
+      ${row} > :first-child { flex-basis: calc(100% - 60px); }
+      ${row} > ${actionCell} { order: 0; flex: 0 0 52px; }
+      ${columns
+        .map((id, index) =>
+          isAccountTreeMetaColumn(id)
+            ? ""
+            : `.networth-account-tree > tbody > tr > ${cell(index)} { order: 1; flex-basis: 16.6666%; align-self: flex-start; }
+               .networth-account-tree > tbody > tr > ${cell(index)}::before {
+                 content: ${JSON.stringify(columnHeaderLabel(id))}; display: block;
+                 color: ${C.muted}; font-size: 11px; font-weight: 400;
+               }`
+        )
+        .join("\n")}
+      .networth-account-tree > tbody > tr > td > span[role="button"] { align-items: flex-start; }
+    }
+    @media (max-width: 720px) {
+      ${row} > td:not([colspan]):first-child {
+        padding-left: calc(var(--account-row-indent, 70px) - ${ACCOUNT_TREE_NAME_TEXT_OFFSET}px) !important;
+      }
+      ${row} > td:not([colspan]):first-child span[role="button"] {
+        display: inline-flex; align-items: center;
+      }
+      ${row} > td:not([colspan]):first-child .drag-handle {
+        min-width: 24px !important; margin-right: 0 !important;
+      }
+      .networth-account-tree > tbody > tr:not(:has(> td[colspan]))::before {
+        flex-basis: calc(var(--account-row-indent, 0px) + 6px);
+      }
+    }
+    @container networth-accounts (max-width: 599.98px) {
+      ${columns
+        .map((id, index) =>
+          isAccountTreeMetaColumn(id)
+            ? ""
+            : `.networth-account-tree > tbody > tr > ${cell(index)} { flex-basis: 33.3333%; }`
+        )
+        .join("\n")}
+    }
+  `;
 }
 
 function AccountTreeColGroup({ columns, hasActionColumn = false }) {
@@ -780,7 +865,14 @@ function accountCostBasisDraftValue(account, fallbackBaseCurrency, fxRates) {
   return converted.ok ? converted.value : undefined;
 }
 
-export function buildCurrencyCommitPatch({ editedCur, rawVal, currencies, fxRates }) {
+export function buildCurrencyCommitPatch({
+  editedCur,
+  rawVal,
+  currencies,
+  fxRates,
+  account,
+  fallbackBaseCurrency,
+}) {
   const numVal = Number(rawVal);
   if (!Number.isFinite(numVal)) return { ok: false, reason: "invalid_amount" };
   const from = normalizeDisplayCurrency(editedCur);
@@ -812,10 +904,23 @@ export function buildCurrencyCommitPatch({ editedCur, rawVal, currencies, fxRate
     patch[cur] = rounded;
   }
 
-  if (ambiguousPairs.length > 0) {
-    return { ok: false, reason: "ambiguous_fx", missingPairs: ambiguousPairs };
+  const costBasis = parseOptionalNumber(account?.costBasis);
+  const previousBase = normalizeDisplayCurrency(account?.baseCurrency || fallbackBaseCurrency);
+  if (costBasis && !isInvalidOptionalNumber(costBasis) && previousBase !== from) {
+    const converted = convertAmount(costBasis, previousBase, from, fxRates || {});
+    if (converted.ok) {
+      patch.costBasis = roundFiniteToCents(converted.value);
+      if (patch.costBasis === null) return { ok: false, reason: "numeric_overflow" };
+    } else if (converted.reason === "missing_fx") missingPairs.push(`${from}/${previousBase}`);
+    else if (converted.reason === "ambiguous_fx") ambiguousPairs.push(`${from}/${previousBase}`);
+    else return { ok: false, reason: converted.reason };
   }
-  if (missingPairs.length > 0) return { ok: false, reason: "missing_fx", missingPairs };
+
+  if (ambiguousPairs.length > 0) {
+    return { ok: false, reason: "ambiguous_fx", missingPairs: [...new Set(ambiguousPairs)] };
+  }
+  if (missingPairs.length > 0)
+    return { ok: false, reason: "missing_fx", missingPairs: [...new Set(missingPairs)] };
   return { ok: true, patch };
 }
 
@@ -2741,10 +2846,24 @@ export function SnapshotNav({ snapshots, viewingIdx, setViewingIdx, config, dirt
   });
 
   if (confirmDelete) {
+    const plan = planSnapshotDelete(config.cfg, confirmDelete.id);
+    const nav = T.netWorth.snapshotNav;
+    const impact = plan.blocked
+      ? {
+          orphan: nav.deleteBlockedOrphan,
+          opening: nav.deleteBlockedOpening,
+          conflict: nav.deleteBlockedConflict,
+        }[plan.blocked]
+      : plan.count > 0
+        ? (plan.target ? nav.deleteMovesCashflows : nav.deleteDropsCashflows)
+            .replace("{count}", plan.count)
+            .replace("{date}", plan.target?.label)
+        : null;
     return (
       <div
         role="alertdialog"
         aria-label={`${T.netWorth.snapshotNav.deleteConfirm} ${confirmDelete.label}`}
+        aria-describedby={impact ? "snapshot-delete-impact" : undefined}
         style={{
           padding: "10px 12px",
           borderRadius: 6,
@@ -2756,25 +2875,36 @@ export function SnapshotNav({ snapshots, viewingIdx, setViewingIdx, config, dirt
         <div style={{ fontSize: 13, color: C.danger, ...mono, marginBottom: 8 }}>
           {T.netWorth.snapshotNav.deleteConfirm} {confirmDelete.label}
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            ref={deleteConfirmRef}
-            onClick={handleDelete}
-            style={{
-              padding: "5px 14px",
-              background: C.danger,
-              border: "none",
-              borderRadius: 6,
-              color: C.bg,
-              cursor: "pointer",
-              fontSize: 12,
-              fontWeight: 590,
-              ...mono,
-            }}
+        {impact && (
+          <div
+            id="snapshot-delete-impact"
+            style={{ fontSize: 12, color: C.textDim, ...sans, marginBottom: 8 }}
           >
-            {T.netWorth.snapshotNav.delete}
-          </button>
+            {impact}
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8 }}>
+          {!plan.blocked && (
+            <button
+              ref={deleteConfirmRef}
+              onClick={handleDelete}
+              style={{
+                padding: "5px 14px",
+                background: C.danger,
+                border: "none",
+                borderRadius: 6,
+                color: C.bg,
+                cursor: "pointer",
+                fontSize: 12,
+                fontWeight: 590,
+                ...mono,
+              }}
+            >
+              {T.netWorth.snapshotNav.delete}
+            </button>
+          )}
           <button
+            ref={plan.blocked ? deleteConfirmRef : undefined}
             onClick={dismissSnapshotDelete}
             style={{
               padding: "5px 14px",
@@ -3483,6 +3613,8 @@ function AccountTree({
         rawVal,
         currencies: displayCurrencies,
         fxRates,
+        account: accounts[acctIdx],
+        fallbackBaseCurrency: baseCurrency,
       });
       if (!built.ok) {
         if (built.reason === "missing_fx" || built.reason === "ambiguous_fx") {
@@ -3502,7 +3634,7 @@ function AccountTree({
       updateAccount(snapIdx, acctIdx, built.patch);
       setTimeout(() => recomputeTotals(snapIdx), 50);
     },
-    [snapIdx, updateAccount, recomputeTotals, fxRates, displayCurrencies, accounts]
+    [snapIdx, updateAccount, recomputeTotals, fxRates, displayCurrencies, accounts, baseCurrency]
   );
 
   const handleCashCurrencyCommit = useCallback(
@@ -4191,42 +4323,7 @@ function AccountTree({
             overflowX: "auto",
           }}
         >
-          <style>{`
-            @container networth-accounts (max-width: ${Math.max(1000, Math.ceil(accountTreeColumnWeight(columns, true) * ACCOUNT_TREE_MIN_COLUMN_SCALE))}px) {
-              .networth-account-tree > colgroup { display: none; }
-              .networth-account-tree > thead,
-              .networth-account-tree > tbody { display: block; }
-              .networth-account-tree > thead > tr {
-                display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
-              }
-              .networth-account-tree > thead > tr > th:first-child,
-              .networth-account-tree > thead > tr > th:last-child { display: none; }
-              .networth-account-tree > thead > tr > th { min-width: 0 !important; }
-              .networth-account-tree > tbody > tr {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
-              }
-              .networth-account-tree > tbody > tr > td {
-                min-width: 0; overflow-wrap: anywhere;
-              }
-              .networth-account-tree > tbody > tr > td:first-child {
-                grid-column: 1 / -1;
-              }
-              .networth-account-tree > tbody > tr:has(> td[colspan]) { display: block; }
-              .networth-account-tree > tbody > tr > td[colspan] { display: block; }
-              .networth-account-tree > tbody > tr > td::before {
-                display: block; color: ${C.muted}; font-size: 11px;
-                font-weight: 400; margin-bottom: 4px;
-              }
-              ${columns.map((id, index) => `.networth-account-tree > tbody > tr > td:nth-child(${index + 2}):not([colspan])::before { content: ${JSON.stringify(columnHeaderLabel(id))}; }`).join("\n")}
-            }
-            @container networth-accounts (max-width: 319.98px) {
-              .networth-account-tree > thead > tr {
-                display: flex; flex-wrap: wrap; gap: 4px;
-              }
-            }
-          `}</style>
+          <style>{accountTreeResponsiveCss(columns)}</style>
           <table
             className="networth-account-tree"
             role="table"
@@ -4297,6 +4394,10 @@ function AccountTree({
                                 ref={dragProvided.innerRef}
                                 {...dragProvided.draggableProps}
                                 style={{
+                                  "--account-row-background": dragSnapshot.isDragging
+                                    ? C.panel
+                                    : groupCellStyle.background,
+                                  "--account-row-indent": `${ACCOUNT_TREE_NAME_TEXT_OFFSET + ACCOUNT_TREE_INDENT.group}px`,
                                   cursor: "pointer",
                                   opacity: isDimmed ? 0.12 : 1,
                                   transition: isDimmed ? "none" : "opacity 150ms ease",
@@ -4533,6 +4634,10 @@ function AccountTree({
                                 ref={dragProvided.innerRef}
                                 {...dragProvided.draggableProps}
                                 style={{
+                                  "--account-row-background": dragSnapshot.isDragging
+                                    ? C.panel
+                                    : categoryCellStyle.background,
+                                  "--account-row-indent": `${ACCOUNT_TREE_NAME_TEXT_OFFSET + ACCOUNT_TREE_INDENT.category}px`,
                                   opacity: isDimmed ? 0.12 : 1,
                                   transition: isDimmed ? "none" : "opacity 150ms ease",
                                   pointerEvents: isDimmed ? "none" : "auto",
@@ -4786,6 +4891,10 @@ function AccountTree({
                                 ref={dragProvided.innerRef}
                                 {...dragProvided.draggableProps}
                                 style={{
+                                  "--account-row-background": dragSnapshot.isDragging
+                                    ? C.panel
+                                    : accountCellStyle.background,
+                                  "--account-row-indent": `${ACCOUNT_TREE_NAME_TEXT_OFFSET + 2 + ACCOUNT_TREE_INDENT.account}px`,
                                   ...(isNew ? { borderLeft: `2px dashed ${C.accent}44` } : {}),
                                   opacity: isDimmed ? 0.12 : 1,
                                   transition: isDimmed ? "none" : "opacity 150ms ease",
@@ -5159,7 +5268,7 @@ function AccountTree({
                     );
                   })}
 
-                  <tr>
+                  <tr style={{ "--account-row-divider": `2px solid ${C.accent}44` }}>
                     <td
                       style={{
                         ...tdStyle(),

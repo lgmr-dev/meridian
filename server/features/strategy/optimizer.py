@@ -29,6 +29,7 @@ from server.platform.market_data.downloads import (
     _write_ticker_manifest,
     download_cpi,
     download_ticker,
+    estimated_cpi_months,
 )
 
 if TYPE_CHECKING:
@@ -3802,6 +3803,9 @@ class PortfolioOptimizer:
             "history_months": H,
             "history_start": str(dates[0].date()),
             "history_end": str(dates[-1].date()),
+            "estimated_cpi_months": (
+                estimated_cpi_months(self.data_dir, dates[0], dates[-1]) if cfg.denomination == "USD" else []
+            ),
         }
 
         if projection:

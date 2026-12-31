@@ -1,3 +1,5 @@
+import "@fontsource-variable/inter/opsz.css";
+import "@fontsource-variable/inter/opsz-italic.css";
 import "./persistedKeyRules.js";
 import React from "react";
 import ReactDOM from "react-dom/client";

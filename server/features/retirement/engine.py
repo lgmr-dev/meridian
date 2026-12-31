@@ -2,7 +2,7 @@ import logging
 import math
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -570,6 +570,8 @@ def _checked_simulation_arithmetic(
 
 
 class MonteCarloEngine:
+    estimated_cpi_months: Sequence[str] = ()
+
     def __init__(self, data_dir: str, data_source: str = "yfinance"):
         self.data_dir = data_dir
         self._data_source = data_source
@@ -580,6 +582,12 @@ class MonteCarloEngine:
     def load(self, tickers: list[str], denomination: str = "USD"):
         self.tickers = tickers
         self.nominal_returns, self.cpi_monthly = load_data(self.data_dir, tickers, self._data_source, denomination)
+        history = self.nominal_returns.index
+        self.estimated_cpi_months = (
+            market_downloads.estimated_cpi_months(self.data_dir, history[0], history[-1])
+            if denomination == "USD"
+            else ()
+        )
         return self
 
     def run(
@@ -1073,6 +1081,7 @@ class MonteCarloEngine:
             "schema_version": 5,
             "history_start": str(self.nominal_returns.index[0].date()),
             "history_end": str(self.nominal_returns.index[-1].date()),
+            "estimated_cpi_months": list(self.estimated_cpi_months),
             "retire_month": retire_month,
             "survival_retire_plus_30_month": survival_retire_plus_30_month,
             "cumulative_survival_retire_plus_30": cumulative_survival_retire_plus_30,

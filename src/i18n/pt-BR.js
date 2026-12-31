@@ -53,6 +53,8 @@ export const PT_BR = {
     dataWindowOutdatedLabel: "Desatualizado",
     dataWindowOutdated:
       "Calculado em {ranOn}. Meses completos mais recentes podem estar disponíveis. Execute novamente para atualizar.",
+    dataWindowEstimatedCpi:
+      "A inflação de {months} é uma estimativa, porque o órgão de estatísticas dos EUA não publicou o CPI desse mês.",
     dataWindowOutdatedUnknownRun:
       "Meses completos mais recentes podem estar disponíveis. Execute novamente para atualizar.",
     strategyInvalidInputs: "Corrija as entradas inválidas da Estratégia antes de executar.",
@@ -3265,7 +3267,7 @@ export const PT_BR = {
     addDisplayCurrency: "Adicionar moeda de exibição",
     aggregateColumns: {
       title: "Mostrar colunas",
-      info: "Selecione as colunas da tabela de contas. Arraste o cabeçalho de uma coluna para mudar a ordem.",
+      info: "Selecione as colunas da tabela de contas. Arraste o cabeçalho de uma coluna para mudar a ordem. Uma tabela estreita oculta os cabeçalhos.",
       costBasis: "Custo",
       value: "Valor",
       pl: "L/P",
@@ -3819,6 +3821,15 @@ export const PT_BR = {
       next: "Próximo registro",
       list: "Escolher registro",
       deleteConfirm: "Excluir este registro?",
+      deleteMovesCashflows:
+        "Fluxos de caixa que passam para o período que termina em {date}: {count}",
+      deleteDropsCashflows: "Fluxos de caixa excluídos com este registro: {count}",
+      deleteBlockedOrphan:
+        "Não é possível excluir este registro agora. Um fluxo de caixa deste registro ou do próximo tem uma data fora do período. Corrija ou exclua esse fluxo primeiro.",
+      deleteBlockedOpening:
+        "Não é possível excluir este registro agora. O próximo registro passa a ser o primeiro, e o primeiro registro não pode ter fluxos de caixa. Exclua primeiro os fluxos do próximo registro.",
+      deleteBlockedConflict:
+        "Não é possível excluir este registro. O próximo registro tem, ou teve, um fluxo de caixa com o mesmo ID. Exclua os fluxos deste registro, exclua o registro e depois adicione os fluxos novamente ao próximo.",
       invalidDate: "Use DD/MM/AAAA e escolha uma data ainda não utilizada",
       changedRemotely:
         "Este registro mudou enquanto a confirmação estava aberta. Nada foi excluído; revise novamente.",
@@ -4046,6 +4057,8 @@ export const PT_BR = {
         "Nenhuma linha corresponde a {month} de {year}. Selecione o período real do extrato.",
       createTargetYearFirst: "Crie o ano de destino antes de alterar o período da transação.",
       transactionMoved: "Transação movida para {period}",
+      targetMonthCleared:
+        "A transação continua neste mês. {period} foi limpo depois da criação da transação, então ela seria excluída ao salvar. Adicione uma nova transação em {period}.",
       retryFx: "Tentar câmbio novamente",
       manualEntryFor: "Valor manual de {item}",
       importAlreadyInProgress:

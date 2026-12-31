@@ -72,6 +72,16 @@ describe("simulation data window", () => {
     expect(lastCompletedMonth(new Date("2026-12-31T23:30:00Z"))).toBe("2026-11");
   });
 
+  it("names each month that uses an estimated CPI value", () => {
+    const run = { start: "1994-01", end: "2026-10", now };
+    expect(
+      describeDataWindow({ ...run, estimatedCpiMonths: ["2025-10"] }).estimatedCpiMessage
+    ).toContain("Oct 2025");
+    expect(
+      describeDataWindow({ ...run, estimatedCpiMonths: undefined }).estimatedCpiMessage
+    ).toBeUndefined();
+  });
+
   it("rejects a window without valid months", () => {
     expect(describeDataWindow({ start: "1994-13", end: "2026-09", now })).toBeNull();
     expect(describeDataWindow({ start: "2026-09", end: "2020-01", now })).toBeNull();

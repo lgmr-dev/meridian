@@ -1,10 +1,10 @@
 {
   "files": {
-    "server/features/retirement/engine.py": "f960727faa47ad99ae36ecf8e6d4658077682c0850c89fd2994bd80fd9b8b669",
-    "server/features/strategy/backtest.py": "22a2dbedc0f23aa3d336bc63afe527de166dcba6f51fdbb86b2fe90daf3a6d4f",
+    "server/features/retirement/engine.py": "8a328e2b381ed07537e29ec2275f718e0e536593d6ab9e2d992b9c9b93f63af1",
+    "server/features/strategy/backtest.py": "7cb1a18ac0cf894d1d87cd595b962fc5d08cb3c3c153e56327e86d59d7d795ae",
     "server/features/strategy/clustering.py": "eac32ec4a03cf6841d9a77879fce51bfedabb1510c9768c43bac95d3b390c9c5",
     "server/features/strategy/etf_trading_activity.py": "531f349710406a0ef33d39ec39549a52b4057f83ed29465f2296cb8122f9705e",
-    "server/features/strategy/optimizer.py": "31c1b8965ad5bdb91b7c108e4024db5be365c6da24e31dc81097696183842ff8",
+    "server/features/strategy/optimizer.py": "d83f5bcefcad0fac749975c1abf59c5c2091a32de67b8637389186a2985fdd65",
     "server/features/strategy/provenance.py": "8a3708d26aafaad9156e352763989b48596ba26fdfc1e4bb094aac191865ac74",
     "server/features/strategy/returns.py": "085d018ca9d5d813e3b26dadee9a798274963e02cf412eae5b9c2391f5174a1d",
     "server/features/strategy/routes.py": "5a098bf1358b62e02151f1be10ae1ba0546835400e4537d811b2692e45a6ab98",
@@ -13,7 +13,7 @@
     "server/platform/http.py": "fd5b5351ae2273c3e3881194b9c68abebfcd4936782a5c0124f25abe7c5b0a30",
     "server/platform/lazy.py": "02d308556a832bac486a651d0b7fa36e01ce2d34192e0b22b689d41b6e0f0ae0",
     "server/platform/market_data/access.py": "89a0fc603b6a37433de1a8bd412621d522b3718604b79929c61794b0e68efc57",
-    "server/platform/market_data/downloads.py": "0523b8a05cfcafa3b7c62de8b17620c1f5216ce1bd0d7c840becc13771b107ec",
+    "server/platform/market_data/downloads.py": "f76c024e07dca9720fb87bec86febc7be6723fef847de3095d86db23c007cf4d",
     "server/platform/market_data/fx_history.py": "27d055a5592f434f2d69b56b7433a96da70a5a64c25dcad00b994743fca10562",
     "server/platform/market_data/hicp_history.py": "0b1e16e80a4425a0dd5004d62cfe9ecba967dd095b24d8b35b2b49c731ffc35d",
     "server/platform/market_data/provider.py": "0ca0c37b68be03e3dcb612edd13dd6dbc21d648a35535da6c131726e85da3cb4",
@@ -33,7 +33,7 @@
     "server/plugins/service.py": "3da6d511e9953f123479c34bf3daf7bd4bff876034d67630d2f7979871c9ce51",
     "server/plugins/table.py": "03edc225d6aaaa840fa5c6b526175247c954b1b00e6382927edce569313e1c6a"
   },
-  "manifest_sha256": "6add5062c3cb9b38fa1809860522013409e230f116b5c5a48e8e2608d2a5a639",
+  "manifest_sha256": "e62cde70cf148058b69ae3912ea524105bab1ff12a574aaa4459bbb0de7c6fc0",
   "schema_version": 1,
   "workflows": {
     "backtest": [

@@ -332,6 +332,7 @@ export default function OptimizeContent({
     end: result.history_end,
     completedAt: result._completed_at,
     endYear: result.provenance?.request?.end_year,
+    estimatedCpiMonths: result.estimated_cpi_months,
   });
 
   return (

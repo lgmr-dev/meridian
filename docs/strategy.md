@@ -23,6 +23,13 @@ Strategy tab: Backtest, Optimize and Explore. The code is in
   valid prefix replaces the cache. The FRED download has a 30-second socket
   timeout. If the refresh fails, Meridian reuses a validated cache when one
   exists.
+- BLS published no CPI for October 2025, because the federal government was
+  shut down. Meridian uses the geometric mean of September and November 2025 for
+  that month only, the
+  [BLS method](https://www.bls.gov/cpi/factsheets/approximating-missing-data.htm).
+  The CPI file marks the value as estimated, and each USD result that uses it
+  shows a note. A published value replaces the estimate. Each other missing
+  month still ends the CPI series.
 - In USD, Backtest uses only the months where prices and CPI overlap.
 - FX and HICP refresh failures reuse only a cache that passed validation.
 

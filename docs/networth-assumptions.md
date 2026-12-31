@@ -309,6 +309,13 @@ Each account has exactly one source of its value. No consumer may guess it.
 - An out-of-period cashflow keeps its date. After an explicit confirmation,
   the user can move it to one existing interval. There is no automatic
   migration or save.
+- From 2026-12-31, a snapshot delete moves its cashflows to the next snapshot,
+  because the interval of that snapshot now covers their days. A delete of the
+  latest snapshot also deletes its cashflows. The confirmation shows the
+  effect. Meridian blocks the delete when a cashflow of this or of the next
+  snapshot is out of its period, or when the next snapshot already used the ID
+  of a cashflow. It also blocks the delete of the first snapshot while the next
+  one has cashflows.
 - A summary adds amounts only within one currency.
 - An incomplete edit, such as a lone sign or a decimal point, is not zero.
   Only a finite value commits.

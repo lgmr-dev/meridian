@@ -33,6 +33,11 @@
   ],
   "package_overrides": {
     "npm": {
+      "@fontsource-variable/inter": {
+        "approved": true,
+        "license": "OFL-1.1",
+        "reason": "Inter font files that the app ships unmodified. The SIL Open Font License permits bundling with software and covers only the font."
+      },
       "caniuse-lite": {
         "approved": true,
         "license": "CC-BY-4.0",

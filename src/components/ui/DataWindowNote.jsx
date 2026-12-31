@@ -28,6 +28,7 @@ export default function DataWindowNote({ dataWindow }) {
         <span style={{ color: C.text, whiteSpace: "nowrap" }}>{dataWindow.range}</span>
         <span style={{ whiteSpace: "nowrap" }}>{dataWindow.months}</span>
       </span>
+      {dataWindow.estimatedCpiMessage && <span>{dataWindow.estimatedCpiMessage}</span>}
       {dataWindow.outdated && (
         <span role="status" style={{ color: C.accent2 }}>
           {"⚠"} <span style={{ fontWeight: 590 }}>{T.common.dataWindowOutdatedLabel}.</span>{" "}

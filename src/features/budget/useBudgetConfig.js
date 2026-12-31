@@ -2959,6 +2959,13 @@ export function useBudgetConfig(configKey, datasetId) {
           if (!targetYearData || targetYearData.type !== "dynamic") {
             return { updated: false, reason: "missing_target_period" };
           }
+          const clearedAt = latestIso(
+            targetYearData.months?.[targetMonth]?.clearedAt,
+            persistedRef.current?.years?.[targetYear]?.months?.[targetMonth]?.clearedAt
+          );
+          if (!keepAfterMonthClear(currentTransaction, timestampMs(clearedAt))) {
+            return { updated: false, reason: "target_month_cleared" };
+          }
           if (
             Object.prototype.hasOwnProperty.call(patch, "tag") &&
             patch.tag &&

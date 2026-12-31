@@ -315,7 +315,7 @@ test("an untouched focused amount does not overwrite a peer's saved edit", async
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 });
 
-test("Clear Month retains immutable identity precedence after a later date move", async ({
+test("Clear Month refuses a later move of an older transaction into the cleared month", async ({
   context,
   page,
 }) => {
@@ -362,15 +362,14 @@ test("Clear Month retains immutable identity precedence after a later date move"
     await expect.poll(async () => (await read()).years[2026].months[2].clearedAt).toBeTruthy();
     await page.getByRole("button", { name: "January — has Budget activity", exact: true }).click();
     await page.getByLabel("Date", { exact: true }).fill("2026-02-06");
-    await page.getByRole("button", { name: "February — has Budget activity", exact: true }).click();
-    await expect(page.getByRole("textbox", { name: "Amount", exact: true })).toHaveValue("125");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect.poll(async () => (await read()).years[2026].months[1].transactions).toEqual([]);
-    expect((await read()).years[2026].months[2].transactions).toEqual([]);
+    await expect(page.getByText(/2026-02 was cleared after the transaction/)).toBeVisible();
+    await expect(page.getByLabel("Date", { exact: true })).toHaveValue("2026-01-06");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
     await page.reload();
     await waitForAppReady(page);
-    await page.getByRole("button", { name: "February", exact: true }).click();
-    await expect(page.getByRole("textbox", { name: "Amount", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Amount", exact: true })).toHaveValue("125");
+    expect((await read()).years[2026].months[1].transactions).toHaveLength(1);
+    expect((await read()).years[2026].months[2].transactions).toEqual([]);
   } finally {
     await saveBudgetFixture(
       page,

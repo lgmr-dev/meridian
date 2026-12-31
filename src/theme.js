@@ -130,12 +130,12 @@ try {
 } catch {}
 
 export const sans = {
-  fontFamily: "'Inter', sans-serif",
+  fontFamily: "'Inter Variable', sans-serif",
   fontFeatureSettings: "'cv01', 'ss03'",
 };
 
 export const mono = {
-  fontFamily: "'Inter', sans-serif",
+  fontFamily: "'Inter Variable', sans-serif",
   fontFeatureSettings: "'cv01', 'ss03'",
   fontVariantNumeric: "tabular-nums",
 };

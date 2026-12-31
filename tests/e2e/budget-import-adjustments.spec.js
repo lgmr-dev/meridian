@@ -93,38 +93,7 @@ for (const lang of ["en", "pt-BR"]) {
   }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: lang === "en" ? 1280 : 390, height: 900 });
-    if (process.env.BUDGET_INTER_FONT_PATH) {
-      const fontUrl =
-        "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2";
-      await page.route("https://fonts.googleapis.com/**", (route) =>
-        route.fulfill({
-          contentType: "text/css",
-          body: `@font-face { font-family: Inter; font-style: normal; font-weight: 100 900; src: url(${fontUrl}) format('woff2'); }`,
-        })
-      );
-      await page.route(fontUrl, (route) =>
-        route.fulfill({
-          contentType: "font/woff2",
-          path: process.env.BUDGET_INTER_FONT_PATH,
-        })
-      );
-    }
     await seedReviewYear(page, lang);
-    if (process.env.BUDGET_INTER_FONT_PATH) {
-      await expect
-        .poll(async () =>
-          page.evaluate(async () => {
-            await globalThis.document.fonts.load("400 12px Inter");
-            await globalThis.document.fonts.ready;
-            return (
-              [...globalThis.document.fonts].some(
-                (font) => font.family === "Inter" && font.status === "loaded"
-              ) && globalThis.document.fonts.check("400 12px Inter")
-            );
-          })
-        )
-        .toBe(true);
-    }
     const copy = lang === "en" ? EN : PT_BR;
     const labels = copy.budget.importReview;
     const auto = copy.budget.autoTag;

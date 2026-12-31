@@ -200,9 +200,6 @@ for (const layout of [
 test("shared holdings columns survive resize, visibility and drag/drop into an empty class", async ({
   page,
 }) => {
-  await page.route("https://fonts.googleapis.com/**", (route) =>
-    route.fulfill({ contentType: "text/css", body: "" })
-  );
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {

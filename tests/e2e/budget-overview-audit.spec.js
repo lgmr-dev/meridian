@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import process from "node:process";
 import { en, ptBR } from "../../src/i18n/budgetOverviewMessages.js";
 import { routeBudgetAuthority } from "./budgetAuthority.js";
 
@@ -26,19 +25,6 @@ function fixture() {
 
 async function openOverview(page, cfg, lang = "en", year = 2025) {
   const financialWrites = [];
-  if (process.env.BUDGET_INTER_FONT_PATH) {
-    const fontUrl =
-      "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2";
-    await page.route("https://fonts.googleapis.com/**", (route) =>
-      route.fulfill({
-        contentType: "text/css",
-        body: `@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; src: url('${fontUrl}') format('woff2'); }`,
-      })
-    );
-    await page.route(fontUrl, (route) =>
-      route.fulfill({ path: process.env.BUDGET_INTER_FONT_PATH, contentType: "font/woff2" })
-    );
-  }
   const namespaceId = `dir:v1:${"5".repeat(64)}`;
   await routeBudgetAuthority(page, cfg, namespaceId, (next) => financialWrites.push(next));
   await page.addInitScript(
@@ -56,23 +42,6 @@ async function openOverview(page, cfg, lang = "en", year = 2025) {
   );
   await page.goto("/");
   await expect(page.locator(".budget-overview")).toBeVisible({ timeout: 30000 });
-  if (process.env.BUDGET_INTER_FONT_PATH) {
-    await page.waitForFunction(() =>
-      [...globalThis.document.fonts].some(
-        (face) => face.family.replaceAll("'", "").replaceAll('"', "") === "Inter"
-      )
-    );
-    expect(
-      await page.evaluate(async () => {
-        await globalThis.document.fonts.load("400 12px Inter");
-        return [...globalThis.document.fonts].some(
-          (face) =>
-            face.family.replaceAll("'", "").replaceAll('"', "") === "Inter" &&
-            face.status === "loaded"
-        );
-      })
-    ).toBe(true);
-  }
   return financialWrites;
 }
 

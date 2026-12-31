@@ -47,6 +47,9 @@ def test_capability_grants_no_js_shell_permissions():
     directives = dict(directive.strip().split(" ", 1) for directive in csp.split(";"))
     assert directives["connect-src"] == "'self' http://127.0.0.1:*"
     assert directives["img-src"] == "'self' data: blob:"
+    assert directives["style-src"] == "'self' 'unsafe-inline'"
+    assert directives["font-src"] == "'self'"
+    assert conf["app"]["security"]["dangerousDisableAssetCspModification"] == ["style-src"]
 
     desktop_env = (ROOT / ".env.desktop").read_text(encoding="utf-8")
     main = (ROOT / "src/main.jsx").read_text(encoding="utf-8")

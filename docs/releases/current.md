@@ -1,6 +1,6 @@
 # Current desktop release
 
-Current application version: **v1.1.1**.
+Current application version: **v1.1.2**.
 
 This line gives the version of the checked-out app. It does not say that
 GitHub published a stable release of it. `make release-prepare VERSION=x.y.z`

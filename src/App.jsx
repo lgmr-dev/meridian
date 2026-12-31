@@ -206,7 +206,6 @@ export default function App() {
       }}
     >
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
         * { box-sizing: border-box; font-feature-settings: 'cv01', 'ss03'; }
         button, input, select, textarea { font-family: inherit; font-variant-numeric: inherit; }
         ::-webkit-scrollbar { width: ${SCROLLBAR_SIZE}px; height: ${SCROLLBAR_SIZE}px; }

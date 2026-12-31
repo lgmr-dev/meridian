@@ -1,36 +1,7 @@
 import { expect, test } from "@playwright/test";
-import process from "node:process";
 import { holdingsFixture } from "../fixtures/networth-holdings.js";
 import { routeBudgetAuthority } from "./budgetAuthority.js";
 import { waitForAppReady } from "./appReady.js";
-
-test.beforeEach(async ({ context }) => {
-  if (!process.env.BUDGET_INTER_FONT_PATH) return;
-  await context.route("https://fonts.googleapis.com/**", (route) =>
-    route.fulfill({
-      contentType: "text/css",
-      body: "@font-face { font-family: Inter; font-weight: 100 900; src: url('/synthetic-inter.woff2') format('woff2'); }",
-    })
-  );
-  await context.route("**/synthetic-inter.woff2", (route) =>
-    route.fulfill({
-      contentType: "font/woff2",
-      path: process.env.BUDGET_INTER_FONT_PATH,
-    })
-  );
-});
-
-async function waitForOptionalFont(page) {
-  if (!process.env.BUDGET_INTER_FONT_PATH) return;
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const faces = await globalThis.document.fonts.load("14px Inter");
-        return faces.some((face) => face.family === "Inter" && face.status === "loaded");
-      })
-    )
-    .toBe(true);
-}
 
 async function expectAvailability(previous, next, position) {
   for (const [button, disabled] of [
@@ -99,7 +70,6 @@ for (const touch of [false, true]) {
       });
       await page.goto("/");
       await expect(page.locator("main.networth-main")).toBeVisible({ timeout: 30_000 });
-      await waitForOptionalFont(page);
       await expect.poll(() => hydrated).toBe(true);
       const cachedState = () =>
         page.evaluate(() => ({
@@ -195,7 +165,6 @@ for (const touch of [false, true]) {
       });
       await page.goto("/");
       await waitForAppReady(page);
-      await waitForOptionalFont(page);
       const previous = page.getByRole("button", {
         name: "Previous year",
         exact: true,
@@ -338,7 +307,6 @@ for (const touch of [false, true]) {
           exact: true,
         });
         await expect(previous).toBeVisible({ timeout: 30_000 });
-        await waitForOptionalFont(page);
         const navigation = previous.locator("..");
         await expect(navigation.getByText("2026", { exact: true })).toBeVisible();
         await expectAvailability(previous, next, "last");

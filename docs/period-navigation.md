@@ -20,6 +20,3 @@ that the component does not explain.
   single snapshot and hides both when there is no snapshot.
 
 `tests/e2e/period-navigation.spec.js` covers these rules in the browser gate.
-To check the real Inter font, set `BUDGET_INTER_FONT_PATH` to the path of a
-local Inter `.woff2` file for a direct Playwright run against the synthetic
-app. The browser gate does not pass this variable.

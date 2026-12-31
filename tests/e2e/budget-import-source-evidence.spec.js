@@ -8,21 +8,10 @@ if (process.env.BUDGET_REVIEW_BROWSER) test.use({ browserName: process.env.BUDGE
 
 test("conflicting bank evidence stays visible and both originals match one saved row", async ({
   page,
-}, testInfo) => {
+}) => {
   const copy = EN;
   const labels = copy.budget.importReview;
   await page.setViewportSize({ width: 1440, height: 900 });
-  if (process.env.BUDGET_INTER_FONT_PATH) {
-    await page.route("https://fonts.googleapis.com/**", (route) =>
-      route.fulfill({
-        contentType: "text/css",
-        body: "@font-face { font-family: Inter; font-weight: 100 900; src: url('/synthetic-inter.woff2') format('woff2'); }",
-      })
-    );
-    await page.route("**/synthetic-inter.woff2", (route) =>
-      route.fulfill({ contentType: "font/woff2", path: process.env.BUDGET_INTER_FONT_PATH })
-    );
-  }
   const source = {
     date: "2026-01-05",
     amount: -100,
@@ -86,20 +75,6 @@ test("conflicting bank evidence stays visible and both originals match one saved
   await expect(editor.locator("li")).toHaveCount(2);
   await expect(editor).toContainText(labels.sourceConflictHelp);
   await expect(editor.getByLabel(`${labels.amount} (EUR)`, { exact: true })).toHaveValue("-90");
-  if (process.env.BUDGET_INTER_FONT_PATH) {
-    expect(
-      await page.evaluate(async () => {
-        await globalThis.document.fonts.load("400 12px Inter");
-        return [...globalThis.document.fonts].some(
-          (face) => face.family === "Inter" && face.status === "loaded"
-        );
-      })
-    ).toBe(true);
-    await page.screenshot({
-      path: testInfo.outputPath("source-conflict-en.png"),
-      fullPage: true,
-    });
-  }
   await editor.getByRole("button", { name: copy.common.cancel, exact: true }).click();
   for (const amount of [-100, -120]) {
     const chooser = page.waitForEvent("filechooser");

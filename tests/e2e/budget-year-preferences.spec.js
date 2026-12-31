@@ -1,22 +1,8 @@
 import { expect, test } from "@playwright/test";
-import process from "node:process";
 import { routeBudgetAuthority } from "./budgetAuthority.js";
 import { waitForAppReady } from "./appReady.js";
 
 const namespaceId = `dir:v1:${"7".repeat(64)}`;
-
-test.beforeEach(async ({ context }) => {
-  if (!process.env.BUDGET_INTER_FONT_PATH) return;
-  await context.route("https://fonts.googleapis.com/**", (route) =>
-    route.fulfill({
-      contentType: "text/css",
-      body: "@font-face { font-family: Inter; font-weight: 100 900; src: url('/synthetic-inter.woff2') format('woff2'); }",
-    })
-  );
-  await context.route("**/synthetic-inter.woff2", (route) =>
-    route.fulfill({ contentType: "font/woff2", path: process.env.BUDGET_INTER_FONT_PATH })
-  );
-});
 
 async function openBudget(context, page, lang = "en", expenseGroups = []) {
   const writes = [];
@@ -75,16 +61,6 @@ async function openBudget(context, page, lang = "en", expenseGroups = []) {
   await waitForAppReady(page);
   const table = page.getByTestId("budget-yearly-table-scroll").getByRole("table");
   await expect(table).toHaveAccessibleName(/2025.*EUR/);
-  if (process.env.BUDGET_INTER_FONT_PATH) {
-    await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const faces = await globalThis.document.fonts.load("14px Inter");
-          return faces.some((face) => face.family === "Inter" && face.status === "loaded");
-        })
-      )
-      .toBe(true);
-  }
   return { authority, original, writes, table };
 }
 

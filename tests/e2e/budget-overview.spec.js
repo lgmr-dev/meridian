@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import process from "node:process";
 import { en, ptBR } from "../../src/i18n/budgetOverviewMessages.js";
 import { waitForAppReady } from "./appReady.js";
 import { routeBudgetAuthority } from "./budgetAuthority.js";
@@ -66,19 +65,6 @@ for (const lang of ["en", "pt-BR"]) {
     page,
   }, testInfo) => {
     const labels = lang === "en" ? en : ptBR;
-    if (process.env.BUDGET_INTER_FONT_PATH) {
-      const fontUrl =
-        "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2";
-      await context.route("https://fonts.googleapis.com/**", (route) =>
-        route.fulfill({
-          contentType: "text/css",
-          body: `@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('${fontUrl}') format('woff2'); }`,
-        })
-      );
-      await context.route(fontUrl, (route) =>
-        route.fulfill({ path: process.env.BUDGET_INTER_FONT_PATH, contentType: "font/woff2" })
-      );
-    }
     const budget = fixture();
     const original = JSON.stringify(budget);
     const financialWrites = [];
@@ -98,30 +84,6 @@ for (const lang of ["en", "pt-BR"]) {
     }, lang);
     await page.goto("/");
     await waitForAppReady(page);
-    if (process.env.BUDGET_INTER_FONT_PATH) {
-      await page.waitForFunction(() =>
-        [...globalThis.document.fonts].some(
-          (face) => face.family.replaceAll("'", "").replaceAll('"', "") === "Inter"
-        )
-      );
-      const fontProof = await page.evaluate(async () => {
-        await globalThis.document.fonts.load("400 12px Inter");
-        await globalThis.document.fonts.ready;
-        return {
-          checked: globalThis.document.fonts.check("400 12px Inter"),
-          loaded: [...globalThis.document.fonts].some(
-            (face) =>
-              face.family.replaceAll("'", "").replaceAll('"', "") === "Inter" &&
-              face.status === "loaded"
-          ),
-        };
-      });
-      expect(fontProof).toEqual({ checked: true, loaded: true });
-      await testInfo.attach("inter-font-proof", {
-        body: JSON.stringify(fontProof),
-        contentType: "application/json",
-      });
-    }
     const overview = page.locator(".budget-overview");
     if (lang === "pt-BR") await expect(overview).toHaveCSS("color", "rgb(87, 82, 121)");
     const measure = overview.getByRole("combobox", { name: labels.metric, exact: true });

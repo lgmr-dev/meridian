@@ -15,7 +15,7 @@ import {
   reconcileBudgetTransactionLocations,
   validateBudgetConfig,
 } from "./schema";
-import { retainBudgetImportSource } from "./importAdjustments";
+import { retainBudgetImportSource, retainTransactionMoves } from "./importAdjustments";
 import { isBudgetConfigKey } from "./datasetIdentity";
 import {
   inheritBudgetDeletionBarriers,
@@ -228,7 +228,10 @@ function mergeBudgetTransactions(
     if (tombstoneTs) delete liveTombstones[tx.id];
     transactions.push(tx);
   }
-  return { transactions, tombstones: liveTombstones };
+  return {
+    transactions: retainTransactionMoves(transactions, currentItems, incomingItems),
+    tombstones: liveTombstones,
+  };
 }
 
 function budgetEntrySurvivesClear(entry, clearTs, field) {
@@ -358,7 +361,7 @@ function mergeBudgetMonth(currentMonth, incomingMonth, currentMonthTs, incomingM
     .filter((batch) => budgetEntrySurvivesClear(batch, clearTs, "importedAt"));
   merged.transactions = transactions.transactions
     .filter((tx) => !tx.importBatchId || !deletedBatchIds.has(tx.importBatchId))
-    .filter((tx) => budgetEntrySurvivesClear(tx, clearTs, "created"));
+    .filter((tx) => tx.movedFromPeriod || budgetEntrySurvivesClear(tx, clearTs, "created"));
   const manual = mergeBudgetManualEntries(
     currentMonth,
     incomingMonth,

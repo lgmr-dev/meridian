@@ -1585,8 +1585,6 @@ function TxRow({
         onIssue?.(T.budget.table.remoteActionCanceled, 5000, "status");
       } else if (result?.reason === "missing_target_period") {
         onIssue?.(T.budget.monthly.createTargetYearFirst);
-      } else if (result?.reason === "target_month_cleared") {
-        onIssue?.(T.budget.monthly.targetMonthCleared.replace("{period}", patch.date.slice(0, 7)));
       } else if (result?.moved) {
         onIssue?.(
           (T.budget.monthly.transactionMoved || "Transaction moved to {period}").replace(

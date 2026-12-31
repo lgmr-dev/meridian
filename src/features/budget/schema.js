@@ -1932,20 +1932,72 @@ function periodKey(year, month) {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
+function movedTransactionTombstone(config, tx) {
+  const [year, month] = tx.movedFromPeriod.split("-");
+  return getRecordValue(
+    config.years?.[year]?.months?.[Number(month)]?.transactionTombstones,
+    tx.id
+  );
+}
+
+function latestMoveTimestamp(tx, sources) {
+  return sources.reduce((latest, { config }) => {
+    const move = timestampMs(movedTransactionTombstone(config, tx));
+    return move > latest ? move : latest;
+  }, 0n);
+}
+
+function withLatestMove(tx, year, month, sources) {
+  const { movedFromPeriod } = sources
+    .filter(({ sharesYear }) => sharesYear(year))
+    .flatMap(({ config }) => config.years[year].months?.[month]?.transactions || [])
+    .filter((other) => other?.id === tx.id && other.movedFromPeriod)
+    .reduce(
+      (latest, other) =>
+        latestMoveTimestamp(other, sources) > latestMoveTimestamp(latest, sources) ? other : latest,
+      tx
+    );
+  return { ...tx, movedFromPeriod };
+}
+
+function informedMonthClearDeletes(tx, year, month, sources) {
+  const latestMove = latestMoveTimestamp(tx, sources);
+  return sources.some(({ config, transactionIds, sharesYear }) => {
+    const clearedAt = timestampMs(config.years?.[year]?.months?.[month]?.clearedAt);
+    return (
+      clearedAt > 0n &&
+      sharesYear(year) &&
+      timestampMs(tx.created) <= clearedAt &&
+      !transactionIds.has(tx.id) &&
+      timestampMs(movedTransactionTombstone(config, tx)) >= latestMove
+    );
+  });
+}
+
 export function reconcileBudgetTransactionLocations(value, ...reviewSources) {
   const next = clone(value);
+  const sources = reviewSources
+    .filter((source) => compareBudgetConfigReplacements(next, source) === 0)
+    .map((config) => ({
+      config,
+      transactionIds: new Set(
+        Object.values(config?.years || {}).flatMap((data) =>
+          Object.values(data?.months || {}).flatMap((month) =>
+            (month?.transactions || []).map((tx) => tx?.id)
+          )
+        )
+      ),
+      sharesYear: (year) =>
+        config?.years?.[year]?.type === "dynamic" &&
+        Boolean(next.years?.[year]) &&
+        compareBudgetYearIncarnations(config.years[year], next.years[year]) === 0,
+    }));
   const candidates = new Map();
   const tombstones = new Map();
   const evidence = new Map();
-  for (const source of reviewSources) {
-    if (compareBudgetConfigReplacements(next, source) !== 0) continue;
-    for (const [year, data] of Object.entries(source?.years || {})) {
-      if (
-        data?.type !== "dynamic" ||
-        !next.years?.[year] ||
-        compareBudgetYearIncarnations(data, next.years[year]) !== 0
-      )
-        continue;
+  for (const { config, sharesYear } of sources) {
+    for (const [year, data] of Object.entries(config?.years || {})) {
+      if (!sharesYear(year)) continue;
       for (const month of Object.values(data.months || {})) {
         for (const tx of month?.transactions || []) {
           if (!tx?.id) continue;
@@ -1973,8 +2025,10 @@ export function reconcileBudgetTransactionLocations(value, ...reviewSources) {
           tombstones.set(id, { ts, period });
         }
       }
-      for (const tx of monthData?.transactions || []) {
-        if (typeof tx?.id !== "string" || !tx.id.trim()) continue;
+      for (const item of monthData?.transactions || []) {
+        if (typeof item?.id !== "string" || !item.id.trim()) continue;
+        const tx = item.movedFromPeriod ? withLatestMove(item, year, month, sources) : item;
+        if (tx.movedFromPeriod && informedMonthClearDeletes(tx, year, month, sources)) continue;
         const record = {
           tx: retainBudgetImportSource(tx, evidence.get(tx.id)),
           ts: transactionTimestamp(tx),
@@ -2014,6 +2068,22 @@ export function reconcileBudgetTransactionLocations(value, ...reviewSources) {
       monthData.transactions = (monthData.transactions || [])
         .filter((tx) => !tx?.id || survivingPeriods.get(tx.id) === period)
         .map((tx) => candidates.get(tx?.id)?.tx || tx);
+    }
+  }
+
+  for (const id of survivingPeriods.keys()) {
+    const { tx } = candidates.get(id);
+    if (!tx.movedFromPeriod) continue;
+    const [year, month] = tx.movedFromPeriod.split("-");
+    const sourceMonth = next.years?.[year]?.months?.[Number(month)];
+    if (!sourceMonth) continue;
+    for (const { config, sharesYear } of sources) {
+      if (!sharesYear(year)) continue;
+      const deletedAt = movedTransactionTombstone(config, tx);
+      const kept = getRecordValue(sourceMonth.transactionTombstones, id);
+      if (timestampMs(deletedAt) <= timestampMs(kept)) continue;
+      if (!sourceMonth.transactionTombstones) sourceMonth.transactionTombstones = {};
+      setRecordValue(sourceMonth.transactionTombstones, id, deletedAt);
     }
   }
   return next;

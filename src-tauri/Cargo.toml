@@ -1,6 +1,6 @@
 [package]
 name = "meridian"
-version = "1.1.0"
+version = "1.1.1"
 description = "Meridian FIRE Planning Suite"
 authors = ["Meridian"]
 license = "AGPL-3.0-only"

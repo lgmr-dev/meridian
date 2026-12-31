@@ -18,7 +18,7 @@ jobs:
     if: "false"
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps: &linux_steps
       - name: Checkout
@@ -275,6 +275,6 @@ jobs:
     if: "false"
     permissions:
       contents: write
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps: *linux_steps

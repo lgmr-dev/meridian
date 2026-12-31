@@ -664,6 +664,18 @@ def test_audit_repository_allows_only_the_exact_service_addresses(tmp_path, serv
         _git(tmp_path, "reset", "--hard", "HEAD~1")
 
 
+def test_audit_repository_allows_the_no_reply_address_of_a_bot(tmp_path):
+    tool = _load_tool()
+    bot = "github-actions[bot]"
+    address = f"29139614+{bot}@users.noreply.github.com"
+    _git(tmp_path, "init")
+
+    identity = ("-c", "user.name=" + bot, "-c", "user.email=" + address)
+    _git(tmp_path, *identity, "commit", "--allow-empty", "-m", f"update\n\nSigned-off-by: {bot} <{address}>")
+
+    assert tool.audit_repository(tmp_path, include_history=True, max_bytes=100_000)["findings"] == []
+
+
 def test_audit_repository_scans_modified_tracked_worktree(tmp_path):
     tool = _load_tool()
     token = "ghp_" + ("D" * 36)

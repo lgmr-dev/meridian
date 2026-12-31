@@ -588,7 +588,7 @@ def _decoded(text: str, *, spaces: bool = False, join_minus: bool = False) -> st
     for _ in range(MAX_ESCAPE_DEPTH):
         before = text
         if spaces:
-            text = re.sub(r"\+(?![\w.%+-]{0,64}@)", " ", text)
+            text = re.sub(r"\+(?![\w.%+-]{0,64}(?:\[bot\])?@)", " ", text)
         text = BACKSLASH_ESCAPE_RE.sub(
             lambda match: " " if spaces and match["space"] else _unescaped(match), unescape(unquote(text))
         )

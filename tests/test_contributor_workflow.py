@@ -105,7 +105,7 @@ def test_workflows_run_only_on_github_hosted_runners():
         assert "self-hosted" not in blob, path.name
         assert "pull_request_target" not in blob, path.name
         for name, job in yaml.safe_load(blob)["jobs"].items():
-            assert job["runs-on"] in {"ubuntu-26.04", "ubuntu-24.04", "macos-26"}, f"{path.name}:{name}"
+            assert job["runs-on"] in {"ubuntu-26.04", "macos-26"}, f"{path.name}:{name}"
 
 
 def test_no_push_publishes_an_installer():
@@ -131,7 +131,7 @@ def test_required_desktop_checks_fail_safe_to_build_when_diff_resolution_fails()
 def test_linux_desktop_provisioner_fails_closed_on_os_or_architecture_drift():
     blob = (ROOT / "tools/provision-desktop-runner.sh").read_text(encoding="utf-8")
 
-    assert '[ "$os_id" = "ubuntu-24.04" ] || {' in blob
+    assert '[ "$os_id" = "ubuntu-26.04" ] || {' in blob
     assert '[ "$(uname -m)" = "x86_64" ] || {' in blob
     assert "aarch64" not in blob
     assert "exit 1" in blob

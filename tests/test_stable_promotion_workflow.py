@@ -54,7 +54,7 @@ def test_native_consumers_gate_the_only_write_scoped_publication_job():
     workflow = _workflow()
     jobs = workflow["jobs"]
     assert jobs["verify-macos"]["runs-on"] == "macos-26"
-    assert jobs["verify-linux"]["runs-on"] == "ubuntu-24.04"
+    assert jobs["verify-linux"]["runs-on"] == "ubuntu-26.04"
     assert jobs["verify-linux"]["if"] == "false"
     assert jobs["publish"]["runs-on"] == "ubuntu-26.04"
     assert jobs["publish"]["needs"] == [

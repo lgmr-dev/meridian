@@ -18,7 +18,7 @@ jobs:
     if: "false"
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps: &linux_steps
       - name: Checkout
@@ -48,7 +48,13 @@ jobs:
             echo "→ desktop-relevant (or undetermined) changes; running the build gate."
           fi
 
-      - name: Preflight — runner contract (pinned toolchain + GUI libs, NO setup actions)
+      - name: Set up Python
+        if: steps.filter.outputs.relevant == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Preflight — runner contract (pinned toolchain + GUI libs)
         if: steps.filter.outputs.relevant == 'true'
         shell: bash
         run: |
@@ -57,11 +63,10 @@ jobs:
           [ "${{ runner.arch }}" = "X64" ] || { echo "::error::runner label is not X64"; exit 1; }
           [ "$(uname -m)" = "x86_64" ] || { echo "::error::runner is not x86_64"; exit 1; }
           os_id="$(. /etc/os-release 2>/dev/null && echo "${ID:-}-${VERSION_ID:-}")"
-          [ "$os_id" = "ubuntu-24.04" ] || { echo "::error::runner is '$os_id', not ubuntu-24.04 — the webkit2gtk-4.1/GTK3 package set this gate is keyed to. Use an Ubuntu 24.04 LTS runner (the documented contract)."; exit 1; }
+          [ "$os_id" = "ubuntu-26.04" ] || { echo "::error::runner is '$os_id', not ubuntu-26.04 — the webkit2gtk-4.1/GTK3 package set this gate is keyed to. Use an Ubuntu 26.04 LTS runner (the documented contract)."; exit 1; }
           py_pin_minor="$(cut -d. -f1,2 < .python-version)"
           have_py="$(python3.12 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
-          [ "$have_py" = "$py_pin_minor" ] || { echo "::error::python $have_py != pin $py_pin_minor (provision python3.12)"; exit 1; }
-          python3.12 -c 'import ensurepip' >/dev/null 2>&1 || { echo "::error::python3.12 venv/ensurepip missing - sudo apt-get install -y python3.12-venv (or run tools/provision-desktop-runner.sh)"; exit 1; }
+          [ "$have_py" = "$py_pin_minor" ] || { echo "::error::python $have_py != pin $py_pin_minor (the Set up Python step must provide python3.12)"; exit 1; }
           rust_pin="$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' rust-toolchain.toml)"
           "$HOME/.cargo/bin/rustup" run "$rust_pin" rustc --version >/dev/null 2>&1 || { echo "::error::rust $rust_pin not installed (rustup toolchain install $rust_pin)"; exit 1; }
           tauri_pin="$(tr -d '[:space:]' < desktop/tauri-cli.version)"
@@ -275,6 +280,6 @@ jobs:
     if: "false"
     permissions:
       contents: write
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps: *linux_steps

@@ -308,7 +308,7 @@ def test_linux_workflow_packages_only_the_supported_x64_architecture():
     workflow = yaml.safe_load((ROOT / ".github/workflows/desktop-linux.yml").read_text(encoding="utf-8"))
 
     assert set(workflow["jobs"]) == {"desktop-linux-x64-app", "desktop-linux-x64-main"}
-    assert workflow["jobs"]["desktop-linux-x64-app"]["runs-on"] == "ubuntu-24.04"
+    assert workflow["jobs"]["desktop-linux-x64-app"]["runs-on"] == "ubuntu-26.04"
     package_step = next(
         step
         for step in workflow["jobs"]["desktop-linux-x64-main"]["steps"]

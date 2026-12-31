@@ -4,16 +4,15 @@ cd "$(dirname "$0")/.."
 
 RUST_PIN="$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' rust-toolchain.toml)"
 NODE_PIN="$(tr -d '[:space:]' < .nvmrc)"
-PY_MINOR="$(cut -d. -f1,2 < .python-version)"
 TAURI_PIN="$(tr -d '[:space:]' < desktop/tauri-cli.version)"
 
 echo "==> Provisioning Linux desktop-build host as '$(id -un)' (HOME=$HOME)"
-echo "    pins: rust $RUST_PIN | node $NODE_PIN | python $PY_MINOR | tauri-cli $TAURI_PIN"
+echo "    pins: rust $RUST_PIN | node $NODE_PIN | tauri-cli $TAURI_PIN"
 
 # shellcheck disable=SC1091
 os_id="$(. /etc/os-release 2>/dev/null && echo "${ID:-}-${VERSION_ID:-}")"
-[ "$os_id" = "ubuntu-24.04" ] || {
-  echo "ERROR: runner is '$os_id', not the required ubuntu-24.04" >&2
+[ "$os_id" = "ubuntu-26.04" ] || {
+  echo "ERROR: runner is '$os_id', not the required ubuntu-26.04" >&2
   exit 1
 }
 [ "$(uname -m)" = "x86_64" ] || {
@@ -24,7 +23,6 @@ os_id="$(. /etc/os-release 2>/dev/null && echo "${ID:-}-${VERSION_ID:-}")"
 echo "==> apt packages (sudo)"
 sudo apt-get update
 sudo apt-get install -y \
-  python3.12 python3.12-venv \
   libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
   file build-essential dpkg-dev pkg-config \
   dbus-user-session dbus-x11 xvfb \
@@ -63,7 +61,6 @@ eval "$(fnm env --shell bash 2>/dev/null || true)"
 fnm install "$NODE_PIN"
 
 echo "==> verifying"
-python3.12 -c 'import sys; assert sys.version_info[:2]==('"${PY_MINOR%%.*}"','"${PY_MINOR##*.}"'), sys.version' && echo "  python OK"
 "$HOME/.cargo/bin/rustup" run "$RUST_PIN" rustc --version >/dev/null && echo "  rust $RUST_PIN OK"
 "$HOME/.cargo/bin/cargo-tauri" --version | grep -q "tauri-cli $TAURI_PIN" && echo "  tauri-cli $TAURI_PIN OK"
 fnm_bin="$(command -v fnm || echo "$HOME/.local/share/fnm/fnm")"

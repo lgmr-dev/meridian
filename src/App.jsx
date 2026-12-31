@@ -215,12 +215,13 @@ export default function App() {
         button:focus-visible, [role="button"]:focus-visible, [role="separator"]:focus-visible, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid ${C.accent} !important; outline-offset: 2px; }
         .app-header { flex-wrap: wrap; }
         .app-navigation > button { white-space: nowrap; }
-        .app-navigation > button:focus-visible, .app-header-utility:focus-visible, .resizable-sidebar-drag-handle:focus-visible { outline-offset: -2px; }
+        .app-header button:focus-visible, .resizable-sidebar-drag-handle:focus-visible { outline-offset: -2px; }
         @media (min-width: 1401px) and (max-width: 1700px) {
           .app-navigation > button { padding: 10px 12px !important; }
         }
         @media (min-width: 721px) and (pointer: fine) {
-          .app-header .theme-option { width: 14px !important; height: 14px !important; }
+          .app-header .theme-option { width: 14px !important; height: 14px !important; margin: 4px 0; }
+          .app-header .theme-option:focus-visible { outline-offset: 2px; }
         }
         @media (max-width: 1400px) {
           .app-header { flex-wrap: wrap; }
@@ -308,7 +309,12 @@ export default function App() {
 
           <div
             data-testid="app-tab-menu"
-            style={{ position: "relative", display: "flex", alignItems: "center" }}
+            style={{
+              position: "relative",
+              display: "flex",
+              alignItems: "center",
+              marginLeft: "auto",
+            }}
             ref={tabMenuRef}
             onBlur={(event) => {
               if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {

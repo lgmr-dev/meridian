@@ -101,3 +101,37 @@ test("keeps narrow touch navigation and theme choices reachable", async ({ brows
     await context.close();
   }
 });
+
+test("shows the full focus outline of each header control", async ({ page }) => {
+  const cutOutlines = (selector, bounds) =>
+    page.locator(selector).evaluateAll(
+      (buttons, area) =>
+        buttons.flatMap((button) => {
+          button.focus();
+          const { outlineOffset, outlineWidth, outlineStyle } = getComputedStyle(button);
+          const reach = parseFloat(outlineOffset) + parseFloat(outlineWidth);
+          const rect = button.getBoundingClientRect();
+          const shown =
+            outlineStyle === "solid" &&
+            rect.left - reach >= 0 &&
+            rect.right + reach <= innerWidth &&
+            rect.top - reach >= 0 &&
+            rect.bottom + reach <= (area ? document.querySelector(area).clientHeight : innerHeight);
+          return shown ? [] : [button.title || button.textContent];
+        }),
+      bounds
+    );
+  for (const lang of ["en", "pt-BR"]) {
+    await openHeader(page, lang);
+    await page.keyboard.press("Tab");
+    for (const width of [390, 500, 768, 930, 1440]) {
+      await page.setViewportSize({ width, height: 640 });
+      const where = `${lang} at ${width}`;
+      expect(await cutOutlines(".app-header button", ".app-header"), where).toEqual([]);
+      await page.getByTestId("app-tab-menu").getByRole("button").click();
+      await page.keyboard.press("Tab");
+      expect(await cutOutlines(".app-tab-menu-item"), `tab menu, ${where}`).toEqual([]);
+      await page.keyboard.press("Escape");
+    }
+  }
+});

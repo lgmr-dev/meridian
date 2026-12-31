@@ -2,8 +2,6 @@ name: Desktop macOS build gate
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -15,12 +13,11 @@ concurrency:
 jobs:
   desktop-macos-app:
     name: desktop-macos-app
-    if: github.event_name != 'push'
     permissions:
       contents: read
     runs-on: macos-26
     timeout-minutes: 45
-    steps: &macos_steps
+    steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -37,7 +34,7 @@ jobs:
             git fetch --no-tags --depth=300 origin "$base" 2>/dev/null || true
             changed="$( { git diff --name-only "$base"...HEAD 2>/dev/null || git diff --name-only "$base" HEAD 2>/dev/null; } || true )"
           else
-            changed="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
+            changed=""
           fi
           PATTERN='^(server/|src-tauri/|rust-toolchain\.toml|desktop/|src/|index\.html|\.env\.desktop|requirements(-dev)?\.(lock|txt)|package\.json|package-lock\.json|Makefile$|Makefile\.desktop|vite\.config|\.nvmrc|\.python-version|\.github/workflows/desktop-macos\.yml)'
           if [ -n "$changed" ] && ! grep -qE "$PATTERN" <<<"$changed"; then
@@ -163,30 +160,3 @@ jobs:
         run: |
           set -euo pipefail
           PATH="$PWD/.venv-desktop/bin:$PATH" PYTHON_BIN=python3.12 bash desktop/smoke-macos-app.sh "$APP"
-
-      - name: Package the smoked .app for download
-        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p desktop/release-artifacts
-          asset="desktop/release-artifacts/Meridian-${GITHUB_SHA:0:12}-macos-arm64.app.zip"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$asset"
-          (cd desktop/release-artifacts && shasum -a 256 "$(basename "$asset")" > "$(basename "$asset").sha256")
-          echo "Packaged smoked app artifact: $asset"
-
-      - name: Publish smoked .app to the exact-commit private prerelease
-        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        shell: bash
-        run: python3.12 tools/publish_private_release.py desktop/release-artifacts/*
-
-  desktop-macos-main:
-    name: desktop-macos-main
-    if: "false"
-    permissions:
-      contents: write
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps: *macos_steps

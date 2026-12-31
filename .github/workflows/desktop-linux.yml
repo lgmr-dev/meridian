@@ -2,8 +2,6 @@ name: Desktop Linux build gate
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -20,7 +18,7 @@ jobs:
       contents: read
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    steps: &linux_steps
+    steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -37,7 +35,7 @@ jobs:
             git fetch --no-tags --depth=300 origin "$base" 2>/dev/null || true
             changed="$( { git diff --name-only "$base"...HEAD 2>/dev/null || git diff --name-only "$base" HEAD 2>/dev/null; } || true )"
           else
-            changed="$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)"
+            changed=""
           fi
           PATTERN='^(server/|src-tauri/|rust-toolchain\.toml|desktop/|src/|index\.html|\.env\.desktop|requirements(-dev)?\.(lock|txt)|package\.json|package-lock\.json|Makefile$|Makefile\.desktop|vite\.config|\.nvmrc|\.python-version|\.github/workflows/desktop-linux\.yml)'
           if [ -n "$changed" ] && ! grep -qE "$PATTERN" <<<"$changed"; then
@@ -190,7 +188,6 @@ jobs:
           dpkg-deb -x "$DEB" "$DEB_ROOT"
           [ -x "$DEB_ROOT/usr/bin/meridian" ]          || { echo "::error::extracted app not executable"; exit 1; }
           [ -x "$DEB_ROOT/usr/bin/meridian-backend" ]  || { echo "::error::extracted sidecar not executable"; exit 1; }
-          echo "DEB=$DEB" >> "$GITHUB_ENV"
           echo "APP_EXE=$DEB_ROOT/usr/bin/meridian" >> "$GITHUB_ENV"
           echo ".deb OK: $DEB ($actual_deb_arch; extracted → $DEB_ROOT)"
 
@@ -247,39 +244,12 @@ jobs:
           [ "$deep" = "200" ] || { echo "::error::launched app /health/deep != 200 ($deep)"; cat /tmp/meridian-app-smoke.log; exit 1; }
           echo "Launch-smoke OK: .deb app launched, spawned its sidecar, and served /health/deep on ${APP_PORT}."
 
-      - name: Package the smoked .deb for download
-        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p desktop/release-artifacts
-          asset="desktop/release-artifacts/Meridian-${GITHUB_SHA:0:12}-linux-x64.deb"
-          cp "$DEB" "$asset"
-          (cd desktop/release-artifacts && sha256sum "$(basename "$asset")" > "$(basename "$asset").sha256")
-          echo "Packaged smoked .deb artifact: $asset"
-
-      - name: Publish smoked .deb to the exact-commit private prerelease
-        if: steps.filter.outputs.relevant == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        shell: bash
-        run: python3.12 tools/publish_private_release.py desktop/release-artifacts/*
-
       - name: Cleanup build artifacts (always)
         if: always()
         shell: bash
         run: |
           rm -rf .venv-desktop src-tauri/binaries desktop/dist desktop/build \
-                 desktop/release-artifacts src-tauri/target/release/bundle \
+                 src-tauri/target/release/bundle \
                  src-tauri/target/*/release/bundle \
                  "${RUNNER_TEMP:-/tmp}/meridian-deb-root" 2>/dev/null || true
           true
-
-  desktop-linux-x64-main:
-    name: desktop-linux-x64-main
-    if: "false"
-    permissions:
-      contents: write
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    steps: *linux_steps

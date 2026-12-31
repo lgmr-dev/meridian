@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicehash/tauri/refs/tags/tauri-v2.5.1/crates/tauri-schema-generator/schemas/config.schema.json",
   "productName": "Meridian",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "identifier": "com.meridian.app",
   "build": {
     "frontendDist": "../dist",

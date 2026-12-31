@@ -4128,4 +4128,68 @@ describe("Budget year structure hygiene", () => {
       reason: "missing_target_period",
     });
   });
+
+  it("keeps a transaction in its month when Clear Month would delete it in the target month", () => {
+    const movable = (id, created) => ({
+      id,
+      date: "2026-02-10",
+      amount: -10,
+      currency: "EUR",
+      created,
+      updatedAt: created,
+    });
+    seedCanonicalBudget(
+      budgetCfg({
+        years: {
+          2026: {
+            type: "dynamic",
+            groups: [],
+            months: {
+              2: {
+                transactions: [
+                  movable("before-clear", "2026-01-02T00:00:00.000Z"),
+                  movable("after-clear", "2026-01-20T00:00:00.000Z"),
+                ],
+                manualEntries: {},
+              },
+              3: {
+                transactions: [],
+                manualEntries: {},
+                clearedAt: "2026-01-10T00:00:00.000Z",
+              },
+              4: { transactions: [], manualEntries: {} },
+            },
+          },
+        },
+      })
+    );
+    const first = renderHook(() => useBudgetConfig());
+
+    let refused;
+    let refusedInDraft;
+    let moved;
+    act(() => first.result.current.clearMonth(2026, 4));
+    act(() => {
+      refusedInDraft = first.result.current.updateTransaction(2026, 2, "before-clear", {
+        date: "2026-04-10",
+      });
+      refused = first.result.current.updateTransaction(2026, 2, "before-clear", {
+        date: "2026-03-10",
+      });
+      moved = first.result.current.updateTransaction(2026, 2, "after-clear", {
+        date: "2026-03-11",
+      });
+    });
+    act(() => expect(first.result.current.saveDraft()).toBe(true));
+    first.unmount();
+    const { result } = renderHook(() => useBudgetConfig());
+
+    const months = result.current.cfg.years[2026].months;
+    expect(months[2].transactions).toMatchObject([{ id: "before-clear", date: "2026-02-10" }]);
+    expect(months[2].transactionTombstones?.["before-clear"]).toBeUndefined();
+    expect(months[3].transactions).toMatchObject([{ id: "after-clear", date: "2026-03-11" }]);
+    expect(refused).toEqual({ updated: false, reason: "target_month_cleared" });
+    expect(refusedInDraft).toEqual({ updated: false, reason: "target_month_cleared" });
+    expect(moved).toMatchObject({ updated: true, moved: true });
+  });
 });

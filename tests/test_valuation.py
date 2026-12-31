@@ -1982,6 +1982,21 @@ class TestBRLDiscountRate:
             rate = fetch_br_risk_free_rate()
         assert rate == pytest.approx(0.1325, abs=1e-6)
 
+    def test_fetch_br_risk_free_rate_ignores_the_days_that_bcb_publishes_ahead(self):
+        today = datetime.now(UTC).date()
+
+        def bcb(url, *, params=None, timeout):
+            until = datetime.strptime(params["dataFinal"], "%d/%m/%Y").date() if params else today + timedelta(days=27)
+            response = MagicMock()
+            response.json.return_value = [{"data": until.strftime("%d/%m/%Y"), "valor": "13.75"}]
+            return response
+
+        with patch("server.features.stock_selection.valuation.requests.get", side_effect=bcb):
+            rate = fetch_br_risk_free_rate()
+
+        assert rate == pytest.approx(0.1375, abs=1e-6)
+        assert rate.observation_as_of == today.isoformat()
+
     def test_fetch_br_risk_free_rate_fallback(self):
         with (
             patch("server.features.stock_selection.valuation.requests.get", side_effect=Exception("timeout")),

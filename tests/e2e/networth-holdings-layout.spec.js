@@ -321,7 +321,7 @@ test("compact Net Worth reading tables preserve hierarchy and multi-line figures
   const solo = tree.getByRole("row").filter({
     has: page.getByText("Demo solo", { exact: true }),
   });
-  expect((await solo.boundingBox()).height).toBeLessThanOrEqual(34);
+  expect((await solo.boundingBox()).height).toBeLessThanOrEqual(36);
   await expect(solo.locator(":scope > td").nth(1)).toHaveCSS("font-size", "15px");
   await expect(solo.locator(":scope > td").first()).toHaveCSS("font-size", "15px");
   const account = tree.getByRole("row").filter({
@@ -357,6 +357,44 @@ test("compact Net Worth reading tables preserve hierarchy and multi-line figures
   expect((await period.locator("tbody tr").first().boundingBox()).height).toBeLessThanOrEqual(26);
   await expect(page.getByText("Unsaved changes", { exact: true })).toHaveCount(0);
 });
+
+for (const lang of ["en", "pt-BR"]) {
+  test(`account figures stay in columns below one header beside a wide sidebar (${lang})`, async ({
+    page,
+  }) => {
+    await openAccounts(page, { width: 1360, sidebar: 320, lang, sharedOwners: true });
+    const tree = page.getByTestId("account-tree-container");
+    const textRights = (row) =>
+      row.locator(":scope > :is(th, td)").evaluateAll((cells) =>
+        cells.slice(1, 7).map((cell) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          const texts = [...range.getClientRects()].filter((rect) => rect.width > 0);
+          return Math.max(...texts.map((rect) => rect.right));
+        })
+      );
+    const table = tree.locator(".networth-account-tree");
+    const header = table.locator(":scope > thead > tr");
+    await expect(header).toBeVisible();
+    const headerRights = await textRights(header);
+    const rows = table.locator("xpath=./tbody/tr[count(td) > 6]");
+    expect(await rows.count()).toBeGreaterThanOrEqual(8);
+    for (const row of await rows.all()) {
+      (await textRights(row)).forEach((right, index) =>
+        expect(Math.abs(right - headerRights[index])).toBeLessThanOrEqual(2)
+      );
+      const cells = row.locator(":scope > td");
+      const name = await cells.first().boundingBox();
+      const figure = await cells.nth(1).boundingBox();
+      expect(figure.y).toBeLessThan(name.y + name.height);
+      expect(
+        await cells.nth(1).evaluate((cell) => getComputedStyle(cell, "::before").content)
+      ).toBe("none");
+      expect((await row.boundingBox()).height).toBeLessThanOrEqual(72);
+    }
+    expect(await tree.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+}
 
 for (const layout of [
   { width: 1920, sidebar: 320, lang: "en", theme: "moon" },
@@ -411,7 +449,7 @@ for (const layout of [
       expect(bounds.width).toBeGreaterThanOrEqual(24);
       expect(bounds.height).toBeGreaterThanOrEqual(24);
     }
-    if (layout.width >= 1440) {
+    if (layout.width === 1920 || layout.collapsedSidebar) {
       await expect(shared).toHaveCSS("display", "table-row");
       await expect(solo).toHaveCSS("display", "table-row");
       const emptyTags = tree

@@ -22,6 +22,8 @@ import {
   snapshotDestructiveIdentitySet,
   useNetWorthConfig,
 } from "../features/networth/useNetWorthConfig";
+import { aggregateAccount } from "../features/networth/aggregateHoldings";
+import { mergeNetWorth } from "../features/networth/persistedMerge";
 import { installLocalStorage } from "./helpers/installLocalStorage";
 
 const EMPTY_DIRTY_MAP = { snapshots: {}, accounts: {}, holdings: {}, categories: {}, persons: {} };
@@ -339,5 +341,135 @@ describe("Account value edit without FX", () => {
     expect(screen.queryByRole("textbox", { name: "EUR: account-a" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "EUR: account-a" })).toHaveFocus();
     expect(props.updateAccount).not.toHaveBeenCalled();
+  });
+});
+
+describe("Account value edit in another currency", () => {
+  const document = (costBasis, baseCurrency, fxRates) => {
+    const cfg = {
+      ...documentWith([{ ...account("account-a", "Cash", 10000), costBasis, baseCurrency }]),
+      displayCurrencies: ["EUR", "BRL"],
+    };
+    cfg.snapshots[0].fxRates = fxRates;
+    return cfg;
+  };
+  const quote = (rate) => ({ rate, date: "2026-01-31", requestedDate: "2026-01-31" });
+  const editBalance = (props) => {
+    render(
+      <NetWorthContent
+        config={props}
+        viewingSnapshotIdx={0}
+        setViewingSnapshotIdx={vi.fn()}
+        fxLoading={false}
+        privacy={false}
+        aggregateCols={{ showCostBasis: true, showValue: true, showPl: true }}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "BRL: account-a" }));
+    const editor = screen.getByRole("textbox", { name: "BRL: account-a" });
+    fireEvent.change(editor, { target: { value: "60000" } });
+    fireEvent.keyDown(editor, { key: "Enter" });
+  };
+
+  it.each(["EUR", undefined])("keeps the cost basis and the P/L with base %s", (baseCurrency) => {
+    const fxRates = { "EUR/BRL": quote(6) };
+    const cfg = document(8000, baseCurrency, fxRates);
+    const props = contentConfig(cfg, 0);
+    editBalance(props);
+
+    const patch = props.updateAccount.mock.calls[0][2];
+    const updated = { ...cfg.snapshots[0].accounts[0], ...patch };
+    expect(aggregateAccount(updated, "EUR", fxRates)).toMatchObject({
+      value: 10000,
+      costBasis: 8000,
+      pl: 2000,
+    });
+  });
+
+  it("stops when no rate can convert the cost basis", () => {
+    const props = contentConfig(document(8000, "USD", { "EUR/BRL": quote(6) }), 0);
+    editBalance(props);
+
+    expect(props.updateAccount).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(T.netWorth.accountTree.currencyCommitBlocked.replace("{pairs}", "BRL/USD"))
+    ).toBeVisible();
+  });
+});
+
+describe("Snapshot delete with cashflows", () => {
+  const flow = { id: "deposit", date: "2026-02-15", amount: 10000, currency: "EUR", owner: "Demo" };
+  const snapshot = (id, date, value, cashflows = []) => {
+    const [year, month, day] = date.split("-");
+    return {
+      ...documentWith([account(`account-${id}`, "Cash", value)]).snapshots[0],
+      id,
+      date,
+      label: `${day}/${month}/${year}`,
+      cashflows,
+    };
+  };
+  const open = (februaryFlow = flow) => {
+    const cfg = {
+      ...documentWith([]),
+      snapshots: [
+        snapshot("jan", "2026-01-31", 100000),
+        snapshot("feb", "2026-02-28", 110000, [februaryFlow]),
+        snapshot("mar", "2026-03-31", 111000),
+      ],
+    };
+    localStorage.setItem("meridian:networth", JSON.stringify(cfg));
+    return renderHook(() => useNetWorthConfig());
+  };
+  const remove = (result, id) => {
+    const target = result.current.cfg.snapshots.find((item) => item.id === id);
+    let accepted;
+    act(() => {
+      accepted = result.current.deleteSnapshot(
+        id,
+        snapshotDestructiveIdentitySet(target),
+        result.current.replacementRevision
+      );
+    });
+    return accepted;
+  };
+
+  it("moves the deposit into the next period, so it is not a gain", () => {
+    const { result } = open();
+    const before = JSON.parse(JSON.stringify(result.current.cfg));
+    const xirr = result.current.returnsAnalytics.xirr.rate;
+
+    expect(remove(result, "feb")).toBe(true);
+
+    const after = result.current.cfg;
+    expect(after.snapshots.map((item) => item.id)).toEqual(["jan", "mar"]);
+    expect(after.snapshots[1].cashflows).toEqual([expect.objectContaining(flow)]);
+    const modifiedDietz = 1000 / (100000 + (10000 * 44) / 59);
+    expect(result.current.returnsAnalytics.twrCum).toBeCloseTo(modifiedDietz, 9);
+    expect(result.current.returnsAnalytics.xirr.rate).toBeCloseTo(xirr, 9);
+    for (const merged of [mergeNetWorth(after, before), mergeNetWorth(before, after)]) {
+      expect(merged.snapshots.map((item) => item.id)).toEqual(["jan", "mar"]);
+      expect(merged.snapshots[1].cashflows.map((item) => item.id)).toEqual(["deposit"]);
+    }
+  });
+
+  it("removes the deposit with the latest snapshot", () => {
+    const { result } = open();
+    expect(remove(result, "mar")).toBe(true);
+    expect(remove(result, "feb")).toBe(true);
+    expect(result.current.cfg.snapshots.map((item) => item.cashflows)).toEqual([[]]);
+  });
+
+  it("keeps the snapshot while one of its cashflows is outside its period", () => {
+    const { result } = open({ ...flow, date: "2026-03-15" });
+    expect(remove(result, "feb")).toBe(false);
+    expect(remove(result, "jan")).toBe(false);
+    expect(result.current.cfg.snapshots.map((item) => item.id)).toEqual(["jan", "feb", "mar"]);
+  });
+
+  it("keeps the first snapshot while the next one has cashflows", () => {
+    const { result } = open();
+    expect(remove(result, "jan")).toBe(false);
+    expect(result.current.returnsAnalytics.twrCum).not.toBeNull();
   });
 });

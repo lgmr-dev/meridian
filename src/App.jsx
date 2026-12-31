@@ -224,8 +224,8 @@ export default function App() {
         }
         @media (max-width: 1400px) {
           .app-header { flex-wrap: wrap; }
-          .app-navigation { min-width: 0; flex-wrap: wrap; }
-          .app-header-controls { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; padding: 4px 8px !important; border-top: 1px solid ${C.border}; }
+          .app-navigation { min-width: 0; flex: 1 1 calc(100% - 60px) !important; flex-wrap: wrap; }
+          .app-header-controls { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-start; padding: 4px 8px !important; }
           .app-header-controls > * { flex-shrink: 0; }
         }
         @media (max-width: 720px) {

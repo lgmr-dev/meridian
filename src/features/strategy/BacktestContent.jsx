@@ -209,6 +209,7 @@ export default function BacktestContent({
     end: result.dates?.at(-1),
     completedAt: result._completed_at,
     endYear: result.provenance?.request?.end_year,
+    estimatedCpiMonths: result.estimated_cpi_months,
   });
 
   return (

@@ -1029,18 +1029,40 @@ export function planCashflowPeriodMove(config, sourceId, cashflowId) {
   });
   if (targets.length !== 1) return null;
   const target = targets[0];
-  if ((target.cashflows || []).some((row) => row.id === cashflowId)) return null;
+  if (cashflowIdentityIsUsed(config, target, cashflowId)) return null;
+  return { sourceId, targetId: target.id, cashflowId, fingerprint: JSON.stringify(config) };
+}
+
+function cashflowIdentityIsUsed(config, snapshot, cashflowId) {
+  if ((snapshot.cashflows || []).some((flow) => flow.id === cashflowId)) return true;
   const segments = [
-    ["snapshot", String(target.id)],
+    ["snapshot", String(snapshot.id)],
     ["cashflow", String(cashflowId)],
   ];
   const tombstones = config._mergeMeta?.entityTombstones || {};
-  if (
+  return (
     hasRecordValue(tombstones, entityIdentityPath(segments)) ||
     hasRecordValue(tombstones, legacyEntityIdentityPath(segments))
+  );
+}
+
+export function planSnapshotDelete(config, snapshotId) {
+  const snapshots = [...(config?.snapshots || [])];
+  sortSnapshots(snapshots);
+  const index = snapshots.findIndex((snapshot) => snapshot.id === snapshotId);
+  if (index < 0) return { target: null, count: 0 };
+  const flows = snapshots[index].cashflows || [];
+  const target = snapshots[index + 1] || null;
+  if (
+    cashflowsOutsideParentPeriods(config).some(
+      ({ snapshot }) => snapshot.id === snapshotId || snapshot.id === target?.id
+    )
   )
-    return null;
-  return { sourceId, targetId: target.id, cashflowId, fingerprint: JSON.stringify(config) };
+    return { blocked: "orphan" };
+  if (index === 0 && target?.cashflows?.length) return { blocked: "opening" };
+  if (target && flows.some((flow) => cashflowIdentityIsUsed(config, target, flow.id)))
+    return { blocked: "conflict" };
+  return { target, count: flows.length };
 }
 
 export function applyCashflowPeriodMove(config, plan) {
@@ -2742,7 +2764,16 @@ export function useNetWorthConfig() {
         ) {
           return prev;
         }
+        const plan = planSnapshotDelete(next, next.snapshots[idx].id);
+        if (plan.blocked) return prev;
         const [deleted] = next.snapshots.splice(idx, 1);
+        if (plan.target && plan.count > 0) {
+          plan.target.cashflows = [...(plan.target.cashflows || []), ...deleted.cashflows].sort(
+            (a, b) => a.date.localeCompare(b.date)
+          );
+          delete plan.target.fxRatesFetchedAt;
+          delete plan.target.fxRatesPartial;
+        }
         if (deleted?.id) {
           if (!next.snapshotTombstones) next.snapshotTombstones = createSafeRecord();
           setRecordValue(next.snapshotTombstones, deleted.id, new Date().toISOString());

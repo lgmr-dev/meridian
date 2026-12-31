@@ -52,6 +52,8 @@ export const EN = {
     dataWindowOutdatedLabel: "Outdated",
     dataWindowOutdated:
       "Ran on {ranOn}. Newer completed months may be available. Run again to update.",
+    dataWindowEstimatedCpi:
+      "Inflation for {months} is an estimate, because the U.S. statistics office published no CPI for it.",
     dataWindowOutdatedUnknownRun: "Newer completed months may be available. Run again to update.",
     strategyInvalidInputs: "Fix invalid Strategy inputs before running.",
     strategyResultCacheSizeWarning:
@@ -3208,7 +3210,7 @@ export const EN = {
     addDisplayCurrency: "Add display currency",
     aggregateColumns: {
       title: "Show columns",
-      info: "Select the columns of the account table. Drag a column header to change the order.",
+      info: "Select the columns of the account table. Drag a column header to change the order. A narrow table hides the headers.",
       costBasis: "Cost basis",
       value: "Value",
       pl: "P/L",
@@ -3747,6 +3749,14 @@ export const EN = {
       next: "Next snapshot",
       list: "Choose snapshot",
       deleteConfirm: "Delete this snapshot?",
+      deleteMovesCashflows: "Cashflows that move to the period that ends on {date}: {count}",
+      deleteDropsCashflows: "Cashflows that are deleted with this snapshot: {count}",
+      deleteBlockedOrphan:
+        "You cannot delete this snapshot now. A cashflow of this or of the next snapshot has a date outside its period. Correct or delete that cashflow first.",
+      deleteBlockedOpening:
+        "You cannot delete this snapshot now. The next snapshot becomes the first one, and the first snapshot cannot have cashflows. Delete the cashflows of the next snapshot first.",
+      deleteBlockedConflict:
+        "You cannot delete this snapshot. The next snapshot has, or had, a cashflow with the same ID. Delete the cashflows of this snapshot, delete the snapshot, and then add the cashflows to the next snapshot again.",
       invalidDate: "Use DD/MM/YYYY and choose a date not already used",
       changedRemotely:
         "This snapshot changed while confirmation was open. Nothing was deleted; review again.",
@@ -3974,6 +3984,8 @@ export const EN = {
       noRowsForPeriod: "No rows match {month} {year}. Select the statement's actual period.",
       createTargetYearFirst: "Create the transaction's target year before changing its period.",
       transactionMoved: "Transaction moved to {period}",
+      targetMonthCleared:
+        "The transaction stays in this month. {period} was cleared after the transaction was created, so a save would delete it there. Add a new transaction in {period} instead.",
       retryFx: "Retry FX",
       manualEntryFor: "Manual amount for {item}",
       importAlreadyInProgress: "Finish or close the current import review before importing again.",

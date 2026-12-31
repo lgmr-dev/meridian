@@ -149,7 +149,9 @@ replacement must not merge with the state that it replaces.
   `deletedAt`.
 - Clear Month is one ordered bulk delete. Each cleared label keeps its item
   ID and gets `{deletedAt: clearedAt}` with the exact `clearedAt` string. A
-  later date change does not bring back a cleared transaction.
+  later date change does not bring back a cleared transaction. From 2026-12-31,
+  Meridian refuses to move a transaction into a month whose Clear Month is newer
+  than the transaction. The transaction stays in its month.
 - A removed item, category or group keeps its static and manual records. They
   are out of the totals but still fix the currency until the user confirms
   the repair. The repair writes 12 zero clocks or a manual tombstone.

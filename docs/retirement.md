@@ -63,7 +63,8 @@ time. Fixed-real and Guyton-Klinger spending is a real amount. The engine
 multiplies it by cumulative inflation, so it keeps its purchasing power.
 
 Real values use U.S. CPI (`CPIAUCSL`) for USD and euro-area HICP
-(`CP0000EZ19M086NEST`) for EUR.
+(`CP0000EZ19M086NEST`) for EUR. The U.S. value for October 2025 is an estimate,
+because BLS published none. [strategy.md](strategy.md) gives the rule.
 
 Each month applies the target weights of that month directly. This is the same
 as a monthly rebalance to those weights. The engine charges the rebalance cost

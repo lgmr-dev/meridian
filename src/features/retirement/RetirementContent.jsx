@@ -420,6 +420,7 @@ export default function RetirementContent({
               start: result.history_start,
               end: result.history_end,
               completedAt: resultCompletedAt,
+              estimatedCpiMonths: result.estimated_cpi_months,
             })}
           />
           <div style={{ display: "flex", gap: 12, marginBottom: 24, flexWrap: "wrap" }}>

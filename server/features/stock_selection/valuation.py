@@ -154,7 +154,8 @@ INTANGIBLE_ASSETS_KEY = "Intangible Assets"
 ERP_URL = "https://pages.stern.nyu.edu/~adamodar/pc/implprem/ERPbymonth.xlsx"
 CTRY_PREM_URL = "https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx"
 
-BCB_SELIC_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json"
+BCB_SELIC_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato=json"
+BCB_SELIC_WINDOW = timedelta(days=10)
 
 FINANCIAL_SECTORS = {
     "financial services",
@@ -1354,11 +1355,16 @@ def fetch_br_country_risk(data_dir: str) -> float:
 def fetch_br_risk_free_rate(us_rfr: float = 0.0, br_crp: float = 0.0) -> float:
     del us_rfr, br_crp
     try:
-        resp = requests.get(BCB_SELIC_URL, timeout=10)
+        today = datetime.now(UTC)
+        window = {"dataInicial": today - BCB_SELIC_WINDOW, "dataFinal": today}
+        resp = requests.get(
+            BCB_SELIC_URL, params={key: day.strftime("%d/%m/%Y") for key, day in window.items()}, timeout=10
+        )
         resp.raise_for_status()
-        data = resp.json()
-        if not isinstance(data, list) or len(data) != 1 or "valor" not in data[0]:
+        rows = resp.json()
+        if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) and "valor" in row for row in rows):
             raise ProviderDataUnavailable("BCB SELIC response has an unexpected shape")
+        data = rows[-1:]
         rate = float(str(data[0]["valor"]).replace(",", ".")) / 100
         if not math.isfinite(rate) or rate <= 0 or rate >= 0.50:
             raise ProviderDataUnavailable("BCB SELIC value is outside the supported range")

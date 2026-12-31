@@ -1215,6 +1215,23 @@ class TestBacktestEngine:
         ):
             _run_engine(BacktestEngine(str(tmp_path)), cfg)
 
+    @pytest.mark.parametrize(
+        ("last_month", "estimated"), [("2025-12-31", ["2025-10"]), ("2025-11-30", ["2025-10"]), ("2025-09-30", [])]
+    )
+    def test_result_names_the_estimated_cpi_months_of_its_window(self, tmp_path, last_month, estimated):
+        dates = pd.date_range("2024-12-31", last_month, freq="ME")
+        _write_monthly_prices(tmp_path, "GLD", "2024-12-31", np.full(len(dates) - 1, 0.01))
+        cpi_dates = pd.date_range("2024-12-31", "2025-12-31", freq="ME")
+        pd.DataFrame({"Date": cpi_dates, "CPI": 100.0, "Estimated": cpi_dates.strftime("%Y-%m") == "2025-10"}).to_csv(
+            tmp_path / "inflation.csv", index=False
+        )
+        cfg = BacktestConfig(initial_amount=100_000, weights=[TickerWeight("GLD", 1.0)], compare_spy=False)
+
+        result = _run_engine(BacktestEngine(str(tmp_path)), cfg)
+
+        assert result["history_end"] == last_month
+        assert result["estimated_cpi_months"] == estimated
+
     def test_later_starting_spy_comparison_echoes_actual_history(self, tmp_path):
         _write_monthly_prices(tmp_path, "GLD", "1980-01-31", np.full(36, 0.01))
         _write_monthly_prices(tmp_path, "EFA", "1980-01-31", np.full(36, 0.005))

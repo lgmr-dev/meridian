@@ -27,6 +27,7 @@ from server.platform.market_data.downloads import (
     _write_ticker_manifest,
     download_cpi,
     download_ticker,
+    estimated_cpi_months,
 )
 
 _EXPOSURE_TOLERANCE = 1e-6
@@ -2096,6 +2097,9 @@ class BacktestEngine:
             "data_source": self._data_source,
             "history_start": str(dates[0].date()),
             "history_end": str(dates[-1].date()),
+            "estimated_cpi_months": (
+                estimated_cpi_months(self.data_dir, dates[0], dates[-1]) if cfg.denomination == "USD" else []
+            ),
             "transaction_costs": lev_info.get("transaction_costs", 0.0),
             "transaction_cost_minor_units": lev_info.get("transaction_cost_minor_units", 0),
             "transaction_cost_breakdown": lev_info.get("transaction_cost_breakdown", {}),

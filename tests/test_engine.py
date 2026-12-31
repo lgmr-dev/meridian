@@ -959,6 +959,39 @@ def test_atomic_publish_closes_temp_descriptor_when_source_open_fails(tmp_path, 
     assert not os.path.exists(temp_path)
 
 
+def _fred_cpi_download(rows):
+    def download(_url, path):
+        pd.DataFrame(rows, columns=["observation_date", "CPIAUCSL"]).to_csv(path, index=False)
+
+    return download
+
+
+def test_download_cpi_estimates_only_the_month_that_bls_never_published(tmp_path, monkeypatch):
+    rows = [("2025-09-01", 324.245), ("2025-10-01", None), ("2025-11-01", 325.063), ("2025-12-01", 326.031)]
+    monkeypatch.setattr("server.platform.market_data.downloads._download_url_to_file", _fred_cpi_download(rows))
+
+    published = pd.read_csv(download_cpi(str(tmp_path), max_age_hours=-1))
+
+    assert published["Date"].tolist() == [date for date, _ in rows]
+    assert published["Estimated"].tolist() == [False, True, False, False]
+    october = published["CPI"][1]
+    assert october / 324.245 == pytest.approx(325.063 / october, rel=1e-12)
+
+    rows[1] = ("2025-10-01", 324.9)
+    published = pd.read_csv(download_cpi(str(tmp_path), max_age_hours=-1))
+    assert published["CPI"].tolist() == [324.245, 324.9, 325.063, 326.031]
+    assert not published["Estimated"].any()
+
+
+def test_download_cpi_ends_before_the_unpublished_month_without_a_later_value(tmp_path, monkeypatch):
+    rows = [("2025-08-01", 323.291), ("2025-09-01", 324.245), ("2025-10-01", None), ("2025-11-01", None)]
+    monkeypatch.setattr("server.platform.market_data.downloads._download_url_to_file", _fred_cpi_download(rows))
+
+    published = pd.read_csv(download_cpi(str(tmp_path), max_age_hours=-1))
+
+    assert published["Date"].tolist() == ["2025-08-01", "2025-09-01"]
+
+
 def test_download_cpi_publishes_longest_complete_observed_prefix(tmp_path, monkeypatch):
     def download(_url, path):
         pd.DataFrame(

@@ -39,7 +39,14 @@ function formatDay(time) {
   }).format(new Date(time));
 }
 
-export function describeDataWindow({ start, end, completedAt, endYear, now = new Date() }) {
+export function describeDataWindow({
+  start,
+  end,
+  completedAt,
+  endYear,
+  estimatedCpiMonths = [],
+  now = new Date(),
+}) {
   const first = yearMonth(start);
   const last = yearMonth(end);
   if (!first || !last || first > last) return null;
@@ -69,5 +76,11 @@ export function describeDataWindow({ start, end, completedAt, endYear, now = new
     }`,
     outdated,
     outdatedMessage,
+    estimatedCpiMessage: estimatedCpiMonths.length
+      ? T.common.dataWindowEstimatedCpi.replace(
+          "{months}",
+          estimatedCpiMonths.map(formatMonth).join(", ")
+        )
+      : undefined,
   };
 }

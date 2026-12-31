@@ -3,7 +3,7 @@ import json
 import os
 import time
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -228,6 +228,27 @@ class TestDownloadTickerSharadar:
         assert manifest["price_currency"] == "DKK"
         assert manifest["csv_sha256"] == hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
+    def test_yfinance_download_accepts_the_metadata_mapping_and_an_unfinished_session(self, tmp_path):
+        today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+        complete = _valid_price_frame(periods=1).assign(Dividends=0.0).set_index("Date")
+        complete.index = pd.DatetimeIndex([today - pd.offsets.MonthEnd(1)])
+        unfinished = complete.assign(**{"Close": np.nan, "Adj Close": np.nan})
+        mock_yf = MagicMock()
+        mock_yf.Ticker.return_value.get_history_metadata.return_value = MappingProxyType({"currency": "EUR"})
+
+        with patch.dict("sys.modules", {"yfinance": mock_yf}):
+            mock_yf.download.return_value = pd.concat([complete, unfinished.set_axis([today])])
+            path = download_ticker("SYNTH", str(tmp_path))
+            assert pd.read_csv(path)["Close"].tolist() == complete["Close"].tolist()
+
+            mock_yf.download.return_value = pd.concat([complete.set_axis([today]), unfinished.set_axis([today])])
+            with pytest.raises(ValueError, match="duplicate price date"):
+                download_ticker("TWICE", str(tmp_path))
+
+            mock_yf.download.return_value = unfinished
+            with pytest.raises(ValueError, match="Non-finite"):
+                download_ticker("LATE", str(tmp_path))
+
     def test_yfinance_missing_quote_currency_fails_before_publish(self, tmp_path):
         mock_yf = MagicMock()
         mock_yf.download.return_value = _valid_price_frame().assign(Dividends=0.0).set_index("Date")
@@ -288,17 +309,26 @@ class TestDownloadTickerSharadar:
         assert len(mock_provider.calls) == 1
 
     @pytest.mark.parametrize(
-        ("written_at", "last_row", "refreshed"),
+        ("written_at", "last_row", "now", "refreshed"),
         [
-            ("2026-11-03T09:00:00Z", "2026-10-30", False),
-            ("2026-11-01T07:00:00Z", "2026-10-29", True),
-            ("2026-11-01T05:00:00Z", "2026-10-30", True),
-            ("2026-10-31T15:00:00Z", "2026-10-30", True),
+            ("2026-11-03T09:00:00Z", "2026-10-30", "2026-11-20T12:00:00Z", False),
+            ("2026-11-01T07:00:00Z", "2026-10-29", "2026-11-20T12:00:00Z", True),
+            ("2026-11-01T05:00:00Z", "2026-10-30", "2026-11-20T12:00:00Z", True),
+            ("2026-10-31T15:00:00Z", "2026-10-30", "2026-11-20T12:00:00Z", True),
+            ("2026-10-31T23:30:00Z", "2026-10-29", "2026-11-01T09:00:00Z", True),
+            ("2026-10-30T22:30:00Z", "2026-10-29", "2026-10-31T09:00:00Z", False),
         ],
-        ids=["after-october-settled", "october-close-missing", "before-settle-margin", "during-october"],
+        ids=[
+            "after-october-settled",
+            "october-close-missing",
+            "before-settle-margin",
+            "during-october",
+            "hours-before-the-month-changed",
+            "hours-ago-in-the-same-month",
+        ],
     )
     def test_cache_written_after_month_end_is_reused_until_next_month(
-        self, tmp_path, monkeypatch, written_at, last_row, refreshed
+        self, tmp_path, monkeypatch, written_at, last_row, now, refreshed
     ):
         csv_path = tmp_path / "cache" / "sharadar" / "SPY.csv"
         dates = pd.to_datetime(["2026-08-31", "2026-09-30", last_row])
@@ -308,8 +338,7 @@ class TestDownloadTickerSharadar:
         _write_ticker_manifest(str(csv_path), "SPY", "sharadar", "1990-01-01", "USD", PLUGIN)
         written = pd.Timestamp(written_at).timestamp()
         os.utime(csv_path, (written, written))
-        now = pd.Timestamp("2026-11-20T12:00:00Z").timestamp()
-        monkeypatch.setattr(downloads_module, "time", SimpleNamespace(time=lambda: now))
+        monkeypatch.setattr(downloads_module, "time", SimpleNamespace(time=lambda: pd.Timestamp(now).timestamp()))
         mock_provider = StubPrices()
 
         download_ticker("SPY", str(tmp_path), data_source="sharadar", provider=mock_provider)

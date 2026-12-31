@@ -11,6 +11,7 @@ import threading
 import time
 import urllib.request
 from collections import OrderedDict
+from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -325,6 +326,11 @@ def _is_stale(path: str, max_age_hours: float = 24.0) -> bool:
     return age > max_age_hours * 3600
 
 
+def _fetched_in_current_month(path: str) -> bool:
+    month_start = pd.Timestamp(time.time(), unit="s", tz="UTC").normalize().replace(day=1)
+    return pd.Timestamp(os.path.getmtime(path), unit="s", tz="UTC") >= month_start
+
+
 def _holds_completed_months(path: str) -> bool:
     month_start = pd.Timestamp(time.time(), unit="s", tz="UTC").normalize().replace(day=1)
     if pd.Timestamp(os.path.getmtime(path), unit="s", tz="UTC") < month_start + _PRICE_MONTH_SETTLE:
@@ -572,7 +578,9 @@ def download_ticker(
         raise ValueError(f"The {effective_source} data source requires its configured provider")
 
     path = _ticker_csv_write_path(data_dir, ticker, effective_source)
-    if os.path.exists(path) and (not _is_stale(path, max_age_hours) or _holds_completed_months(path)):
+    if os.path.exists(path) and (
+        (_fetched_in_current_month(path) and not _is_stale(path, max_age_hours)) or _holds_completed_months(path)
+    ):
         try:
             _validate_cached_ticker_artifact(
                 path,
@@ -622,13 +630,17 @@ def download_ticker(
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = [col[0] for col in df.columns]
     df.index = df.index.tz_localize(None)
+    metadata = yf.Ticker(ticker).get_history_metadata()
+    if not isinstance(metadata, Mapping):
+        raise ValueError(f"Provider source currency is unavailable for {ticker}")
+    price_currency = _normalize_price_currency(metadata.get("currency"), ticker)
+    current_month = pd.Timestamp.now(tz="UTC").tz_localize(None).to_period("M")
+    chronological = df.index.is_unique and df.index.is_monotonic_increasing
+    if chronological and df.index[-1].to_period("M") == current_month and df["Close"].isna().iloc[-1]:
+        df = df.iloc[:-1]
     df.index.name = "Date"
     validation_frame = df.reset_index()
     _monthly_price_levels(validation_frame, ticker, require_close=True, require_dividends=True)
-    metadata = yf.Ticker(ticker).get_history_metadata()
-    if not isinstance(metadata, dict):
-        raise ValueError(f"Provider source currency is unavailable for {ticker}")
-    price_currency = _normalize_price_currency(metadata.get("currency"), ticker)
     written_sha256 = _atomic_write_dataframe_csv(df, path)
     _write_ticker_manifest(path, ticker, effective_source, requested_start, price_currency, csv_sha256=written_sha256)
     return path

@@ -76,9 +76,10 @@ curl -X POST http://localhost:8000/api/download \
 
 `data_source` is `yfinance` (the default) or `sharadar`.
 
-A price CSV is fresh for 24 hours. It also stays fresh when it holds the final
-close of the latest completed month and Meridian fetched it at least 6 hours
-after that month ended (UTC). Each price workflow excludes the current month.
+A price CSV is fresh for 24 hours, but only in the month (UTC) of its download.
+It also stays fresh when it holds the final close of the latest completed month
+and Meridian fetched it at least 6 hours after that month ended (UTC). Each
+price workflow excludes the current month.
 
 ## Plug-ins
 

@@ -102,6 +102,8 @@ DILUTED_SHARES_KEY = "Diluted Average Shares"
 FREE_CASH_FLOW_KEY = "Free Cash Flow"
 LONG_TERM_DEBT_KEY = "Long Term Debt"
 EBITDA_KEY = "EBITDA"
+EBIT_KEY = "EBIT"
+RECONCILED_DEPRECIATION_KEY = "Reconciled Depreciation"
 CASH_AND_EQUIV_KEY = "Cash And Cash Equivalents"
 SHORT_TERM_INVESTMENTS_KEY = "Other Short Term Investments"
 BASIC_EPS_KEY = "Basic EPS"
@@ -125,6 +127,17 @@ def _missing_row_groups(
     return [
         " or ".join(group) for group in groups if not any(_has_complete_row(frame, label, offset) for label in group)
     ]
+
+
+def _with_ebitda(income: pd.DataFrame) -> pd.DataFrame:
+    if (
+        income is None
+        or EBITDA_KEY in income.index
+        or not {EBIT_KEY, RECONCILED_DEPRECIATION_KEY}.issubset(income.index)
+    ):
+        return income
+    ebitda = income.loc[EBIT_KEY] + income.loc[RECONCILED_DEPRECIATION_KEY]
+    return pd.concat([income, ebitda.to_frame(EBITDA_KEY).T])
 
 
 def _require_score_inputs(asset_type: str, inc: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, offset: int) -> None:
@@ -368,7 +381,7 @@ def compute_fscore_nonfinancial(ticker_obj, info: dict | None = None, period_off
     bd = NonFinancialFScore()
 
     try:
-        inc = ticker_obj.financials
+        inc = _with_ebitda(ticker_obj.financials)
         bs = ticker_obj.balance_sheet
         cf = ticker_obj.cashflow
     except MarketDataFault:
@@ -2096,6 +2109,14 @@ def ordered_ticker_work(
         executor.shutdown(wait=False, cancel_futures=True)
 
 
+def _yahoo_history_query(query: dict) -> dict:
+    if query.get("interval") != "1mo":
+        return query
+    years = int(query["period"].removesuffix("y"))
+    first_month = (pd.Timestamp.now(tz="UTC") - pd.DateOffset(years=years, months=1)).replace(day=1)
+    return {**query, "period": None, "start": first_month.date().isoformat()}
+
+
 class TickerData:
     def __init__(
         self,
@@ -2334,15 +2355,18 @@ class TickerData:
                 if str(query.get("period")) == "5d":
                     value = self._yf.history(**query)
                 else:
-                    value = self._yahoo(cache_key, lambda yf_ticker: yf_ticker.history(**query))
+                    value = self._yahoo(cache_key, lambda yf_ticker: yf_ticker.history(**_yahoo_history_query(query)))
                 if query.get("interval") == "1mo":
                     value = _completed_monthly_history(value)
                 if value is not None and not value.empty:
                     if str(query.get("period")) == "5d":
                         if "Close" not in value.columns:
                             raise ValueError(f"Current price history is incomplete for {self.ticker}")
+                        chronological_observation_periods(value.index, "Price history")
+                        if pd.isna(value["Close"].iloc[-1]):
+                            value = value.iloc[:-1]
                         closes = pd.to_numeric(value["Close"], errors="coerce").to_numpy(dtype=float)
-                        if not np.isfinite(closes).all() or (closes <= 0).any():
+                        if not closes.size or not np.isfinite(closes).all() or (closes <= 0).any():
                             raise ValueError(f"Current price history is incomplete for {self.ticker}")
                     max_age = timedelta(days=7) if str(query.get("period")) == "5d" else None
                     chronological_observation_periods(value.index, "Price history", max_age=max_age)

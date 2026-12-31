@@ -1312,17 +1312,24 @@ def fetch_br_country_risk(data_dir: str) -> float:
     local = _download_cached(CTRY_PREM_URL, os.path.join(data_dir, "cache", "damodaran", "country_premiums.xlsx"))
     try:
         content, source_fetched_at, sha256 = _artifact_snapshot(local)
-        df = pd.read_excel(io.BytesIO(content), sheet_name="ERPs by country", engine="openpyxl")
+        df = pd.read_excel(io.BytesIO(content), sheet_name="ERPs by country", header=None, engine="openpyxl")
     except Exception as exc:
         raise ProviderDataUnavailable(f"Country-risk workbook could not be read ({type(exc).__name__})") from exc
 
-    normalized_columns = {re.sub(r"\s+", " ", str(column)).strip().casefold(): column for column in df.columns}
-    country_column = normalized_columns.get("country")
-    crp_column = normalized_columns.get("country risk premium")
-    if country_column is None or crp_column is None:
-        raise ProviderDataUnavailable("Country-risk workbook is missing Country or Country Risk Premium")
+    labels = df.map(lambda cell: re.sub(r"\s+", " ", str(cell)).strip().casefold())
+    is_country = labels.eq("country")
+    is_crp = labels.eq("country risk premium")
+    is_header = is_country.any(axis=1) & is_crp.any(axis=1)
+    if is_header.sum() != 1 or is_country[is_header].sum(axis=None) != 1 or is_crp[is_header].sum(axis=None) != 1:
+        raise ProviderDataUnavailable(
+            "Country-risk workbook must contain one header row with one Country and one Country Risk Premium column"
+        )
+    header_row = is_header.idxmax()
+    country_column = is_country.loc[header_row].idxmax()
+    crp_column = is_crp.loc[header_row].idxmax()
 
-    matches = df[df[country_column].astype(str).str.strip().str.casefold() == "brazil"]
+    countries = labels.loc[header_row + 1 :, country_column]
+    matches = df.loc[countries.index[countries.eq("brazil")]]
     if len(matches) != 1:
         raise ProviderDataUnavailable("Country-risk workbook must contain exactly one Brazil row")
 

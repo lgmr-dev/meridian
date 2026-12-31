@@ -1949,7 +1949,8 @@ class TestImpliedCAP:
 
 
 class TestBRLDiscountRate:
-    def test_country_risk_uses_labeled_crp_not_adj_default_spread(self, tmp_path):
+    @pytest.mark.parametrize("title_rows", [0, 7])
+    def test_country_risk_uses_labeled_crp_below_any_title_rows(self, tmp_path, title_rows):
         frame = pd.DataFrame(
             {
                 "Country": ["Brazil"],
@@ -1958,20 +1959,16 @@ class TestBRLDiscountRate:
             }
         )
         workbook = tmp_path / "country.xlsx"
-        workbook.write_bytes(b"synthetic-workbook")
-        with (
-            patch("server.features.stock_selection.valuation._download_cached", return_value=str(workbook)),
-            patch("server.features.stock_selection.valuation.pd.read_excel", return_value=frame),
-        ):
+        frame.to_excel(workbook, sheet_name="ERPs by country", index=False, startrow=title_rows)
+        with patch("server.features.stock_selection.valuation._download_cached", return_value=str(workbook)):
             assert fetch_br_country_risk(str(tmp_path)) == pytest.approx(0.0324)
 
     def test_country_risk_rejects_missing_semantic_column(self, tmp_path):
         frame = pd.DataFrame({"Country": ["Brazil"], "Adj. Default Spread": [0.0213]})
         workbook = tmp_path / "country.xlsx"
-        workbook.write_bytes(b"synthetic-workbook")
+        frame.to_excel(workbook, sheet_name="ERPs by country", index=False)
         with (
             patch("server.features.stock_selection.valuation._download_cached", return_value=str(workbook)),
-            patch("server.features.stock_selection.valuation.pd.read_excel", return_value=frame),
             pytest.raises(ProviderDataUnavailable, match="Country Risk Premium"),
         ):
             fetch_br_country_risk(str(tmp_path))

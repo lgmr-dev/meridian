@@ -116,6 +116,23 @@ function activeShare(tx, intent) {
     : null;
 }
 
+export function retainTransactionMoves(transactions, ...versions) {
+  const moves = new Map(
+    versions
+      .flatMap((items) => items || [])
+      .filter((tx) => tx?.movedFromPeriod)
+      .map((tx) => [
+        tx.id,
+        {
+          importBatchId: null,
+          sourceImportBatchId: tx.sourceImportBatchId ?? null,
+          movedFromPeriod: tx.movedFromPeriod,
+        },
+      ])
+  );
+  return transactions.map((tx) => (tx.movedFromPeriod ? tx : { ...tx, ...moves.get(tx.id) }));
+}
+
 export function retainBudgetImportSource(winner, other) {
   let next = retainImportSourceEvidence(winner, other);
   const left = shareIntent(winner);

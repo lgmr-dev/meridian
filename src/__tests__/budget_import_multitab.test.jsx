@@ -1322,6 +1322,136 @@ describe("Budget multi-tab merge integrity", () => {
     }
   });
 
+  describe("Clear Month and a move from another month", () => {
+    const at = (day) => `2026-06-0${day}T00:00:00.000Z`;
+    const created = "2026-01-01T00:00:00.000Z";
+    const month = (patch = {}) => ({
+      transactions: [],
+      transactionTombstones: {},
+      manualEntries: {},
+      manualEntryItemIds: {},
+      manualEntryMeta: {},
+      imports: [],
+      importBatchTombstones: {},
+      ...patch,
+    });
+    const state = (february, march) =>
+      exactBudgetCfg({
+        years: { 2026: { type: "dynamic", groups: [], months: { 2: february, 3: march } } },
+      });
+    const inFebruary = (updatedAt = created) => ({
+      id: "moved",
+      date: "2026-02-10",
+      amount: -42.5,
+      currency: "EUR",
+      tag: null,
+      tagItemId: null,
+      created,
+      updatedAt,
+    });
+    const inMarch = (updatedAt) => ({
+      ...inFebruary(updatedAt),
+      date: "2026-03-10",
+      movedFromPeriod: "2026-02",
+    });
+    const own = { ...inFebruary(), id: "own", date: "2026-03-03" };
+    const moved = (day, edited = day) =>
+      state(
+        month({ transactionTombstones: { moved: at(day) } }),
+        month({ transactions: [own, inMarch(at(edited))] })
+      );
+    const clearedWithoutTheMove = (day) =>
+      state(month({ transactions: [inFebruary()] }), month({ clearedAt: at(day) }));
+    const february = (value) => value.years[2026].months[2];
+    const march = (value) => value.years[2026].months[3];
+    const mergeEachWay = (left, right) =>
+      [mergeBudget, mergeBudgetDraftWithIncoming].flatMap((merge) =>
+        [merge(left, right), merge(right, left)].flatMap((merged) => [
+          merged,
+          merge(merged, left),
+          merge(right, merged),
+          merge(merged, merged),
+        ])
+      );
+
+    it.each([
+      ["before", 2, 3],
+      ["after", 3, 2],
+    ])(
+      "keeps a transaction that moved %s an unseen clear, until a clear that saw it",
+      (_, moveDay, clearDay) => {
+        for (const merged of mergeEachWay(moved(moveDay), clearedWithoutTheMove(clearDay))) {
+          expect(february(merged).transactions).toEqual([]);
+          expect(march(merged).transactions).toMatchObject([{ id: "moved", amount: -42.5 }]);
+          expect(validateBudgetConfig(merged, { allowLegacy: false })).toEqual([]);
+        }
+
+        const received = mergeBudget(moved(moveDay), clearedWithoutTheMove(clearDay));
+        const cleared = state(
+          february(received),
+          month({ ...march(received), transactions: [], clearedAt: at(4) })
+        );
+        for (const merged of mergeEachWay(cleared, moved(moveDay, 5))) {
+          expect(february(merged).transactions).toEqual([]);
+          expect(march(merged).transactions).toEqual([]);
+        }
+      }
+    );
+
+    it("keeps an imported transaction that returned after a clear when a stale edit of it wins", () => {
+      const returned = state(
+        month({
+          transactions: [
+            {
+              ...inFebruary(at(3)),
+              importBatchId: null,
+              sourceImportBatchId: "batch",
+              movedFromPeriod: "2026-03",
+            },
+          ],
+          importBatchTombstones: { batch: at(2) },
+          clearedAt: at(2),
+        }),
+        month({ transactionTombstones: { moved: at(3) } })
+      );
+      const staleEdit = state(
+        month({
+          transactions: [{ ...inFebruary(at(4)), importBatchId: "batch" }],
+          imports: [{ id: "batch", importedAt: created }],
+        }),
+        month()
+      );
+      for (const merged of mergeEachWay(returned, staleEdit)) {
+        expect(february(merged).transactions).toMatchObject([{ id: "moved", updatedAt: at(4) }]);
+      }
+    });
+
+    it("judges a clear by the newest move into the month when a stale edit wins", () => {
+      const roundTrip = moved(1, 3);
+      roundTrip.years[2026].months[3].transactions[1].movedFromPeriod = "2026-04";
+      roundTrip.years[2026].months[4] = month({ transactionTombstones: { moved: at(3) } });
+      const cleared = state(
+        month({ transactionTombstones: { moved: at(1) } }),
+        month({ clearedAt: at(5) })
+      );
+      const staleEdit = moved(1, 4);
+      for (const edited of [mergeBudget(roundTrip, staleEdit), mergeBudget(staleEdit, roundTrip)]) {
+        for (const merged of mergeEachWay(edited, cleared)) {
+          expect(march(merged).transactions).toMatchObject([{ id: "moved", updatedAt: at(4) }]);
+        }
+      }
+    });
+
+    it("keeps the move evidence when a stale edit in the source month loses", () => {
+      const staleEdit = state(month({ transactions: [inFebruary(at(3))] }), month());
+      for (const merged of mergeEachWay(moved(2, 4), staleEdit)) {
+        expect(february(merged).transactions).toEqual([]);
+        expect(february(merged).transactionTombstones).toEqual({ moved: at(2) });
+        expect(march(merged).transactions).toHaveLength(2);
+      }
+    });
+  });
+
   it("orders valid sub-millisecond static clocks consistently in browser and draft merges", () => {
     const groups = [
       {
@@ -4129,7 +4259,7 @@ describe("Budget year structure hygiene", () => {
     });
   });
 
-  it("keeps a transaction in its month when Clear Month would delete it in the target month", () => {
+  it("moves an older transaction into a cleared month and keeps it until the next clear", () => {
     const movable = (id, created) => ({
       id,
       date: "2026-02-10",
@@ -4147,8 +4277,8 @@ describe("Budget year structure hygiene", () => {
             months: {
               2: {
                 transactions: [
-                  movable("before-clear", "2026-01-02T00:00:00.000Z"),
-                  movable("after-clear", "2026-01-20T00:00:00.000Z"),
+                  movable("into-saved-clear", "2026-01-02T00:00:00.000Z"),
+                  movable("into-draft-clear", "2026-01-02T00:00:00.000Z"),
                 ],
                 manualEntries: {},
               },
@@ -4165,31 +4295,23 @@ describe("Budget year structure hygiene", () => {
     );
     const first = renderHook(() => useBudgetConfig());
 
-    let refused;
-    let refusedInDraft;
-    let moved;
     act(() => first.result.current.clearMonth(2026, 4));
     act(() => {
-      refusedInDraft = first.result.current.updateTransaction(2026, 2, "before-clear", {
-        date: "2026-04-10",
-      });
-      refused = first.result.current.updateTransaction(2026, 2, "before-clear", {
-        date: "2026-03-10",
-      });
-      moved = first.result.current.updateTransaction(2026, 2, "after-clear", {
-        date: "2026-03-11",
-      });
+      first.result.current.updateTransaction(2026, 2, "into-draft-clear", { date: "2026-04-10" });
+      first.result.current.updateTransaction(2026, 2, "into-saved-clear", { date: "2026-03-10" });
     });
     act(() => expect(first.result.current.saveDraft()).toBe(true));
     first.unmount();
     const { result } = renderHook(() => useBudgetConfig());
 
-    const months = result.current.cfg.years[2026].months;
-    expect(months[2].transactions).toMatchObject([{ id: "before-clear", date: "2026-02-10" }]);
-    expect(months[2].transactionTombstones?.["before-clear"]).toBeUndefined();
-    expect(months[3].transactions).toMatchObject([{ id: "after-clear", date: "2026-03-11" }]);
-    expect(refused).toEqual({ updated: false, reason: "target_month_cleared" });
-    expect(refusedInDraft).toEqual({ updated: false, reason: "target_month_cleared" });
-    expect(moved).toMatchObject({ updated: true, moved: true });
+    const months = () => result.current.cfg.years[2026].months;
+    expect(months()[2].transactions).toEqual([]);
+    expect(months()[3].transactions).toMatchObject([{ id: "into-saved-clear" }]);
+    expect(months()[4].transactions).toMatchObject([{ id: "into-draft-clear" }]);
+
+    act(() => result.current.clearMonth(2026, 3));
+    act(() => expect(result.current.saveDraft()).toBe(true));
+    expect(months()[3].transactions).toEqual([]);
+    expect(months()[4].transactions).toHaveLength(1);
   });
 });

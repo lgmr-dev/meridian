@@ -4057,8 +4057,6 @@ export const PT_BR = {
         "Nenhuma linha corresponde a {month} de {year}. Selecione o período real do extrato.",
       createTargetYearFirst: "Crie o ano de destino antes de alterar o período da transação.",
       transactionMoved: "Transação movida para {period}",
-      targetMonthCleared:
-        "A transação continua neste mês. {period} foi limpo depois da criação da transação, então ela seria excluída ao salvar. Adicione uma nova transação em {period}.",
       retryFx: "Tentar câmbio novamente",
       manualEntryFor: "Valor manual de {item}",
       importAlreadyInProgress:

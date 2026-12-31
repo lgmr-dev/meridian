@@ -61,6 +61,7 @@ import {
   budgetImportSource,
   isValidBudgetTransactionReview,
   retainBudgetImportSource,
+  retainTransactionMoves,
 } from "./importAdjustments";
 import {
   BUDGET_GROUP_TYPES,
@@ -1281,7 +1282,10 @@ function mergeDraftTransactions(localItems = [], incomingItems = [], tombstones 
     if (tombstoneTs) delete liveTombstones[tx.id];
     transactions.push(tx);
   }
-  return { transactions, tombstones: liveTombstones };
+  return {
+    transactions: retainTransactionMoves(transactions, localItems, incomingItems),
+    tombstones: liveTombstones,
+  };
 }
 
 function keepAfterMonthClear(entry, clearTs, dateField = "created") {
@@ -1389,7 +1393,7 @@ function mergeBudgetMonthDraft(localMonth, incomingMonth) {
   result.imports = imports;
   result.transactions = transactions.transactions
     .filter((tx) => !tx.importBatchId || !deletedBatchIds.has(tx.importBatchId))
-    .filter((tx) => keepAfterMonthClear(tx, clearTs));
+    .filter((tx) => tx.movedFromPeriod || keepAfterMonthClear(tx, clearTs));
   const manual = mergeManualEntries(localMonth, incomingMonth, clearAt);
   result.manualEntries = manual.values;
   result.manualEntryMeta = manual.meta;
@@ -2958,13 +2962,6 @@ export function useBudgetConfig(configKey, datasetId) {
           const targetYearData = current.years?.[targetYear];
           if (!targetYearData || targetYearData.type !== "dynamic") {
             return { updated: false, reason: "missing_target_period" };
-          }
-          const clearedAt = latestIso(
-            targetYearData.months?.[targetMonth]?.clearedAt,
-            persistedRef.current?.years?.[targetYear]?.months?.[targetMonth]?.clearedAt
-          );
-          if (!keepAfterMonthClear(currentTransaction, timestampMs(clearedAt))) {
-            return { updated: false, reason: "target_month_cleared" };
           }
           if (
             Object.prototype.hasOwnProperty.call(patch, "tag") &&

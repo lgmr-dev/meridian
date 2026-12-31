@@ -1449,6 +1449,15 @@ def _merge_budget_transactions(
         else:
             candidates[tx["id"]] = (_retain_budget_import_source(existing[0], tx), existing[1])
 
+    moves = {
+        tx.get("id"): {
+            "importBatchId": None,
+            "sourceImportBatchId": tx.get("sourceImportBatchId"),
+            "movedFromPeriod": tx["movedFromPeriod"],
+        }
+        for tx in [*(current_items or []), *(incoming_items or [])]
+        if isinstance(tx, dict) and tx.get("movedFromPeriod")
+    }
     live_tombstones = dict(tombstones or {})
     transactions = []
     for tx, timestamp in candidates.values():
@@ -1457,6 +1466,8 @@ def _merge_budget_transactions(
             continue
         if tombstone_ts:
             live_tombstones.pop(tx["id"], None)
+        if not tx.get("movedFromPeriod"):
+            tx.update(moves.get(tx["id"], {}))
         transactions.append(tx)
     return transactions, live_tombstones
 
@@ -1713,7 +1724,7 @@ def _merge_budget_month(current_month, incoming_month, current_month_ts, incomin
         tx
         for tx in transactions
         if (not tx.get("importBatchId") or tx.get("importBatchId") not in deleted_batch_ids)
-        and _budget_entry_survives_clear(tx, clear_ts, "created")
+        and (tx.get("movedFromPeriod") or _budget_entry_survives_clear(tx, clear_ts, "created"))
     ]
     manual_entries, manual_meta, manual_identities = _merge_budget_manual_entries(
         current_month,
@@ -1811,22 +1822,75 @@ def _budget_period_key(year, month):
     return f"{year}-{int(month):02d}"
 
 
+def _moved_transaction_tombstone(config: dict, tx: dict) -> str | None:
+    year, month = tx["movedFromPeriod"].split("-")
+    months = ((config.get("years") or {}).get(year) or {}).get("months") or {}
+    source_month = months.get(str(int(month))) or {}
+    return (source_month.get("transactionTombstones") or {}).get(tx["id"])
+
+
+def _with_latest_move(tx: dict, year: str, month: str, sources: list[dict]) -> dict:
+    versions = [
+        other
+        for source in sources
+        if year in source["shared_years"]
+        for other in ((source["config"]["years"][year].get("months") or {}).get(month) or {}).get("transactions") or []
+        if isinstance(other, dict) and other.get("id") == tx["id"] and other.get("movedFromPeriod")
+    ]
+    latest = max(
+        [tx, *versions],
+        key=lambda version: max(
+            (_budget_timestamp_value(_moved_transaction_tombstone(source["config"], version)) for source in sources),
+            default=0,
+        ),
+    )
+    return {**tx, "movedFromPeriod": latest["movedFromPeriod"]}
+
+
+def _informed_month_clear_deletes(tx: dict, year: str, month: str, sources: list[dict]) -> bool:
+    moves = [_budget_timestamp_value(_moved_transaction_tombstone(source["config"], tx)) for source in sources]
+    created = _budget_timestamp_value(tx.get("created"))
+    for source, move in zip(sources, moves, strict=True):
+        if year not in source["shared_years"] or tx["id"] in source["transaction_ids"] or move < max(moves):
+            continue
+        month_data = (source["config"]["years"][year].get("months") or {}).get(month) or {}
+        cleared_at = _budget_timestamp_value(month_data.get("clearedAt"))
+        if cleared_at and created <= cleared_at:
+            return True
+    return False
+
+
 def _reconcile_budget_transaction_locations(value, *review_sources):
     result = config_store._json_clone(value)
+    sources = [
+        {
+            "config": source,
+            "shared_years": {
+                year
+                for year, data in (source.get("years") or {}).items()
+                if isinstance(data, dict)
+                and data.get("type") == "dynamic"
+                and (result.get("years") or {}).get(year)
+                and _compare_budget_year_incarnations(data, result["years"][year]) == 0
+            },
+            "transaction_ids": {
+                tx.get("id")
+                for data in (source.get("years") or {}).values()
+                if isinstance(data, dict)
+                for month in (data.get("months") or {}).values()
+                for tx in month.get("transactions") or []
+                if isinstance(tx, dict)
+            },
+        }
+        for source in review_sources
+        if _compare_budget_config_replacements(result, source) == 0
+    ]
     candidates = {}
     tombstones = {}
     evidence = {}
-    for source in review_sources:
-        if _compare_budget_config_replacements(result, source) != 0:
-            continue
-        for year, data in (source.get("years") or {}).items():
-            destination = (result.get("years") or {}).get(year)
-            if (
-                not isinstance(data, dict)
-                or data.get("type") != "dynamic"
-                or not destination
-                or _compare_budget_year_incarnations(data, destination) != 0
-            ):
+    for source in sources:
+        for year, data in (source["config"].get("years") or {}).items():
+            if year not in source["shared_years"]:
                 continue
             for month in (data.get("months") or {}).values():
                 for tx in month.get("transactions") or []:
@@ -1853,6 +1917,10 @@ def _reconcile_budget_transaction_locations(value, *review_sources):
                 transaction_id = tx.get("id") if isinstance(tx, dict) else None
                 if not isinstance(transaction_id, str) or not transaction_id.strip():
                     continue
+                if tx.get("movedFromPeriod"):
+                    tx = _with_latest_move(tx, year, month, sources)
+                    if _informed_month_clear_deletes(tx, year, month, sources):
+                        continue
                 candidate = {
                     "tx": _retain_budget_import_source(tx, evidence.get(transaction_id)),
                     "timestamp": _budget_tx_ts(tx),
@@ -1893,6 +1961,22 @@ def _reconcile_budget_transaction_locations(value, *review_sources):
                 for tx in month_data.get("transactions") or []
                 if not isinstance(tx, dict) or not tx.get("id") or surviving_periods.get(tx["id"]) == period
             ]
+
+    for transaction_id in surviving_periods:
+        tx = candidates[transaction_id]["tx"]
+        if not tx.get("movedFromPeriod"):
+            continue
+        year, month = tx["movedFromPeriod"].split("-")
+        source_month = (((result.get("years") or {}).get(year) or {}).get("months") or {}).get(str(int(month)))
+        if not source_month:
+            continue
+        for source in sources:
+            if year not in source["shared_years"]:
+                continue
+            deleted_at = _moved_transaction_tombstone(source["config"], tx)
+            kept = (source_month.get("transactionTombstones") or {}).get(transaction_id)
+            if _budget_timestamp_value(deleted_at) > _budget_timestamp_value(kept):
+                source_month.setdefault("transactionTombstones", {})[transaction_id] = deleted_at
     return result
 
 

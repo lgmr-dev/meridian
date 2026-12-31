@@ -3984,8 +3984,6 @@ export const EN = {
       noRowsForPeriod: "No rows match {month} {year}. Select the statement's actual period.",
       createTargetYearFirst: "Create the transaction's target year before changing its period.",
       transactionMoved: "Transaction moved to {period}",
-      targetMonthCleared:
-        "The transaction stays in this month. {period} was cleared after the transaction was created, so a save would delete it there. Add a new transaction in {period} instead.",
       retryFx: "Retry FX",
       manualEntryFor: "Manual amount for {item}",
       importAlreadyInProgress: "Finish or close the current import review before importing again.",

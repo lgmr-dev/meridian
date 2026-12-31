@@ -2275,6 +2275,105 @@ def test_budget_backend_month_clear_reifies_manual_deletions_in_both_directions(
         budget_config._validate_budget_config_for_persistence(merged)
 
 
+def _budget_move_state(february, march):
+    transaction = {"amount": -42.5, "currency": "EUR", "tag": None, "created": "2000-01-01T00:00:00.000Z"}
+    config = _budget_v2(months={"2": february, "3": march})
+    for month, data in config["years"]["2026"]["months"].items():
+        for tx in data["transactions"]:
+            tx.update({**transaction, "date": f"2026-0{month}-10"})
+            if tx["id"] == "moved" and month == "3":
+                tx["movedFromPeriod"] = "2026-02"
+    return config
+
+
+def _budget_move_merges(left, right):
+    merge = budget_config._merge_budget_configs
+    for merged in (merge(left, right), merge(right, left)):
+        for result in (merged, merge(merged, left), merge(right, merged), merge(merged, merged)):
+            budget_config._validate_budget_config_for_persistence(result)
+            yield result["years"]["2026"]["months"]
+
+
+@pytest.mark.parametrize(("moved_at", "cleared_at"), [(2, 3), (3, 2)])
+def test_budget_backend_keeps_a_move_until_a_month_clear_that_saw_it(moved_at, cleared_at):
+    clock = "2000-01-0{}T00:00:00.000Z".format
+
+    def mover(edited_at):
+        return _budget_move_state(
+            {"transactionTombstones": {"moved": clock(moved_at)}},
+            {"transactions": [{"id": "own"}, {"id": "moved", "updatedAt": clock(edited_at)}]},
+        )
+
+    unaware = _budget_move_state({"transactions": [{"id": "moved"}]}, {"clearedAt": clock(cleared_at)})
+    for months in _budget_move_merges(mover(moved_at), unaware):
+        assert months["2"]["transactions"] == []
+        assert [(tx["id"], tx["amount"]) for tx in months["3"]["transactions"]] == [("moved", -42.5)]
+
+    aware = _budget_move_state(months["2"], {**months["3"], "transactions": [], "clearedAt": clock(4)})
+    for months in _budget_move_merges(aware, mover(5)):
+        assert months["2"]["transactions"] == months["3"]["transactions"] == []
+
+
+def test_budget_backend_keeps_an_imported_return_after_a_month_clear_when_a_stale_edit_wins():
+    clock = "2000-01-0{}T00:00:00.000Z".format
+    returned = _budget_move_state(
+        {
+            "transactions": [
+                {
+                    "id": "moved",
+                    "updatedAt": clock(3),
+                    "importBatchId": None,
+                    "sourceImportBatchId": "batch",
+                    "movedFromPeriod": "2026-03",
+                }
+            ],
+            "importBatchTombstones": {"batch": clock(2)},
+            "clearedAt": clock(2),
+        },
+        {"transactionTombstones": {"moved": clock(3)}},
+    )
+    stale = _budget_move_state(
+        {
+            "transactions": [{"id": "moved", "updatedAt": clock(4), "importBatchId": "batch"}],
+            "imports": [{"id": "batch", "importedAt": clock(1)}],
+        },
+        {},
+    )
+
+    for months in _budget_move_merges(returned, stale):
+        assert [(tx["id"], tx["updatedAt"]) for tx in months["2"]["transactions"]] == [("moved", clock(4))]
+
+
+def test_budget_backend_judges_a_month_clear_by_the_newest_move_when_a_stale_edit_wins():
+    clock = "2000-01-0{}T00:00:00.000Z".format
+    source = {"transactionTombstones": {"moved": clock(1)}}
+    round_trip = _budget_move_state(source, {"transactions": [{"id": "moved", "updatedAt": clock(3)}]})
+    months = round_trip["years"]["2026"]["months"]
+    months["3"]["transactions"][0]["movedFromPeriod"] = "2026-04"
+    months["4"] = {**config_store._json_clone(months["2"]), "transactionTombstones": {"moved": clock(3)}}
+    stale = _budget_move_state(source, {"transactions": [{"id": "moved", "updatedAt": clock(4)}]})
+    cleared = _budget_move_state(source, {"clearedAt": clock(5)})
+    merge = budget_config._merge_budget_configs
+
+    for edited in (merge(round_trip, stale), merge(stale, round_trip)):
+        for months in _budget_move_merges(edited, cleared):
+            assert [(tx["id"], tx["updatedAt"]) for tx in months["3"]["transactions"]] == [("moved", clock(4))]
+
+
+def test_budget_backend_keeps_the_move_evidence_when_a_stale_source_edit_loses():
+    clock = "2000-01-0{}T00:00:00.000Z".format
+    mover = _budget_move_state(
+        {"transactionTombstones": {"moved": clock(2)}},
+        {"transactions": [{"id": "moved", "updatedAt": clock(4)}]},
+    )
+    stale = _budget_move_state({"transactions": [{"id": "moved", "updatedAt": clock(3)}]}, {})
+
+    for months in _budget_move_merges(mover, stale):
+        assert months["2"]["transactions"] == []
+        assert months["2"]["transactionTombstones"] == {"moved": clock(2)}
+        assert [tx["id"] for tx in months["3"]["transactions"]] == ["moved"]
+
+
 def test_budget_backend_preserves_legacy_reference_and_clock_inference():
     legacy = _budget_v2(
         groups=[

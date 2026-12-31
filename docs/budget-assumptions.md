@@ -148,10 +148,17 @@ replacement must not merge with the state that it replaces.
 - The metadata record of a manual entry has exactly one of `updatedAt` and
   `deletedAt`.
 - Clear Month is one ordered bulk delete. Each cleared label keeps its item
-  ID and gets `{deletedAt: clearedAt}` with the exact `clearedAt` string. A
-  later date change does not bring back a cleared transaction. From 2026-12-31,
-  Meridian refuses to move a transaction into a month whose Clear Month is newer
-  than the transaction. The transaction stays in its month.
+  ID and gets `{deletedAt: clearedAt}` with the exact `clearedAt` string. It
+  deletes each transaction that was created at or before the clear. A later
+  edit does not bring back a cleared transaction.
+- Exception, from 2026-12-31: a moved transaction stays in its new month when
+  the device that cleared this month had not received the move. The move can be
+  older or newer than the clear. The move tombstone in the source month shows
+  which moves a device received. An explicit delete in the source month also
+  counts as this evidence. A merge keeps this tombstone while the
+  transaction stays in its new month. The clear deletes the transaction only if
+  its state holds the transaction in no month. This applies also when no state
+  has the tombstone.
 - A removed item, category or group keeps its static and manual records. They
   are out of the totals but still fix the currency until the user confirms
   the repair. The repair writes 12 zero clocks or a manual tombstone.

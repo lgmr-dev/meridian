@@ -108,12 +108,19 @@ def test_workflows_run_only_on_github_hosted_runners():
             assert job["runs-on"] in {"ubuntu-26.04", "macos-26"}, f"{path.name}:{name}"
 
 
-def test_no_push_publishes_an_installer():
-    for name in ("desktop-macos.yml", "desktop-linux.yml"):
-        jobs = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())["jobs"]
-        publishers = [job for job in jobs.values() if job["permissions"] == {"contents": "write"}]
-        assert len(publishers) == 1
-        assert publishers[0]["if"] == "false"
+def test_no_workflow_can_publish():
+    for path in (ROOT / ".github/workflows").glob("*.yml"):
+        workflow = yaml.safe_load(path.read_text())
+        for scope in (workflow, *workflow["jobs"].values()):
+            assert scope.get("permissions", {}).get("contents") != "write", path.name
+
+
+def test_ci_builds_the_toolchain_image_that_compose_uses():
+    image = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]["meridian"]["image"]
+    steps = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["ci"]["steps"]
+    commands = [step.get("run") for step in steps]
+    build = commands.index(f"docker build --file Dockerfile.toolchain --tag {image} .")
+    assert build < commands.index("make pr-ready")
 
 
 def test_required_desktop_checks_fail_safe_to_build_when_diff_resolution_fails():
@@ -145,15 +152,9 @@ def test_workflows_are_least_privilege_and_do_not_persist_credentials():
         workflow = yaml.safe_load(path.read_text())
         if path.name.startswith("desktop-"):
             assert workflow["permissions"] == {}
-            app_jobs = [job for name, job in workflow["jobs"].items() if name.endswith("-app")]
-            main_jobs = [job for name, job in workflow["jobs"].items() if name.endswith("-main")]
-            assert len(app_jobs) == len(main_jobs) == 1
-            assert app_jobs[0]["permissions"] == {"contents": "read"}
-            assert main_jobs[0]["permissions"] == {"contents": "write"}
-            if path.name == "desktop-linux.yml":
-                assert app_jobs[0]["if"] == "false"
-            else:
-                assert app_jobs[0]["if"] == "github.event_name != 'push'"
+            [app_job] = workflow["jobs"].values()
+            assert app_job["permissions"] == {"contents": "read"}
+            assert app_job.get("if") == ("false" if path.name == "desktop-linux.yml" else None)
         else:
             assert workflow["permissions"] == {"contents": "read"}
         for job in workflow["jobs"].values():

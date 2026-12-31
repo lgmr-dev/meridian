@@ -253,32 +253,11 @@ def test_local_desktop_build_uses_the_canonical_target_and_bundle_mapping():
     assert "supports only macOS ARM64 and Linux x64" in rust
 
 
-def test_private_main_builds_publish_checksumed_native_packages():
-    workflows = {
-        name: (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
-        for name in ("desktop-macos.yml", "desktop-linux.yml")
-    }
-    workflow = "\n".join(workflows.values())
-    parsed = {name: yaml.safe_load(text) for name, text in workflows.items()}
-    publisher = (ROOT / "tools/publish_private_release.py").read_text(encoding="utf-8")
+def test_the_macos_gate_verifies_the_signature_and_starts_the_app():
+    workflow = (ROOT / ".github/workflows/desktop-macos.yml").read_text(encoding="utf-8")
 
-    assert 'PYTHON_BIN=python3.12 bash desktop/smoke-macos-app.sh "$APP"' in workflow
     assert 'codesign --verify --deep --strict --verbose=4 "$APP"' in workflow
-    assert 'shasum -a 256 "$(basename "$asset")"' in workflow
-    assert 'sha256sum "$(basename "$asset")"' in workflow
-    assert workflow.count("contents: write") == 2
-    main_jobs = [
-        job for definition in parsed.values() for name, job in definition["jobs"].items() if name.endswith("-main")
-    ]
-    assert len(main_jobs) == 2
-    assert all(
-        "tools/publish_private_release.py desktop/release-artifacts/*"
-        in "\n".join(str(step.get("run", "")) for step in job["steps"])
-        for job in main_jobs
-    )
-    assert 'tag = f"private-{sha[:12]}"' in publisher
-    assert '"target_commitish": sha' in publisher
-    assert '"prerelease": True' in publisher
+    assert 'PYTHON_BIN=python3.12 bash desktop/smoke-macos-app.sh "$APP"' in workflow
 
 
 def test_desktop_window_state_restores_geometry_without_fullscreen_or_early_visibility():
@@ -307,15 +286,8 @@ def test_desktop_single_instance_owns_the_sidecar_lifecycle():
 def test_linux_workflow_packages_only_the_supported_x64_architecture():
     workflow = yaml.safe_load((ROOT / ".github/workflows/desktop-linux.yml").read_text(encoding="utf-8"))
 
-    assert set(workflow["jobs"]) == {"desktop-linux-x64-app", "desktop-linux-x64-main"}
+    assert set(workflow["jobs"]) == {"desktop-linux-x64-app"}
     assert workflow["jobs"]["desktop-linux-x64-app"]["runs-on"] == "ubuntu-26.04"
-    package_step = next(
-        step
-        for step in workflow["jobs"]["desktop-linux-x64-main"]["steps"]
-        if step.get("name") == "Package the smoked .deb for download"
-    )
-    assert "linux-x64.deb" in package_step["run"]
-    assert "arm64" not in package_step["run"].lower()
     extract_step = next(
         step
         for step in workflow["jobs"]["desktop-linux-x64-app"]["steps"]
@@ -336,7 +308,6 @@ def test_windows_is_not_a_build_runtime_or_release_target():
     api_sources = [ROOT / "server/api.py"]
     api_sources += sorted((ROOT / "server/platform").rglob("*.py")) + sorted((ROOT / "server/features").rglob("*.py"))
     api = "\n".join(path.read_text(encoding="utf-8") for path in api_sources)
-    publisher = (ROOT / "tools/publish_private_release.py").read_text(encoding="utf-8")
     tauri = (ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8")
     icon_scripts = "\n".join(
         (ROOT / path).read_text(encoding="utf-8")
@@ -347,7 +318,6 @@ def test_windows_is_not_a_build_runtime_or_release_target():
     for key in ("APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "USERPROFILE", "WINDIR"):
         assert f'"{key}"' not in api
     assert 'os.name != "nt"' not in api
-    assert "windows-x64.msi" not in publisher
     assert "icon.ico" not in tauri
     assert "icon.ico" not in icon_scripts
     assert "cargo tauri icon" in icon_scripts

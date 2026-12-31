@@ -281,6 +281,30 @@ def test_nonfinancial_fscore_never_splices_net_income_or_share_aliases():
     assert score.no_dilution == 0
 
 
+def test_nonfinancial_fscore_adds_depreciation_to_ebit_without_a_reported_ebitda():
+    inc = _make_income_stmt(ni=[100, 90], revenue=[1000, 900], gross_profit=[400, 350], basic_shares=[100, 100])
+    inc = inc.drop(index="EBITDA")
+    inc.loc["EBIT"] = [90.0, 80.0]
+    bs = _make_balance_sheet(
+        total_assets=[2000, 1900],
+        total_debt=[100, 100],
+        current_assets=[600, 550],
+        current_liabilities=[200, 210],
+    )
+    cf = _make_cashflow(operating_cf=[250, 220])
+
+    with pytest.raises(ScreeningDataUnavailable, match="income: EBITDA"):
+        compute_fscore_nonfinancial(_make_mock_ticker(inc, bs, cf))
+
+    inc.loc["Reconciled Depreciation"] = [20.0, np.nan]
+    with pytest.raises(ScreeningDataUnavailable, match="income: EBITDA"):
+        compute_fscore_nonfinancial(_make_mock_ticker(inc, bs, cf))
+
+    for depreciation, expected in ((20.0, 1), (5.0, 0)):
+        inc.loc["Reconciled Depreciation"] = depreciation
+        assert compute_fscore_nonfinancial(_make_mock_ticker(inc, bs, cf)).net_debt_ebitda_ok == expected
+
+
 def test_eps_growth_and_momentum_bind_one_eps_row_for_the_complete_window():
     inc = _make_income_stmt(
         ni=[100, 90, 80],
@@ -514,7 +538,7 @@ def _counting_yahoo_ticker(statements, calls: Counter):
             return pd.Series(0.5, index=dates, name="Dividends")
 
         def history(self, **query):
-            calls[f"history:{query['period']}"] += 1
+            calls[f"history:{query['period'] or query['interval']}"] += 1
             end = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
             dates = pd.bdate_range(end - pd.DateOffset(years=7), end)
             closes = pd.Series(np.linspace(50.0, 120.0, len(dates)), index=dates)
@@ -553,8 +577,7 @@ def test_yfinance_observations_are_shared_by_runs_with_original_retrieval_time(
             "balance_sheet": 1,
             "cashflow": 1,
             "history:5d": 4,
-            "history:3y": 1,
-            "history:2y": 1,
+            "history:1mo": 2,
             "dividends:6y": 1,
             "history:6y": 1,
         }
@@ -2915,6 +2938,23 @@ class TestFScoreSMA:
         assert _get_price_momentum(ticker, years=3) == compute_momentum_score(consumed_prices)
         ticker.history.assert_called_once_with(period="3y", interval="1mo")
 
+    def test_price_momentum_gets_every_month_when_yahoo_omits_the_month_of_the_start_date(self):
+        current_month = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize().replace(day=1)
+
+        def yahoo_history(*, start=None, period=None, **_query):
+            months = (
+                pd.date_range(start, current_month, freq="MS")
+                if start
+                else pd.date_range(end=current_month, periods=12 * int(period.removesuffix("y")), freq="MS")
+            )
+            return pd.DataFrame({"Adj Close": np.geomspace(1.0, 2.0, len(months))}, index=months)
+
+        ticker = TickerData("SYNTH", source="yfinance")
+        ticker._TickerData__yf = MagicMock()
+        ticker._TickerData__yf.history.side_effect = yahoo_history
+
+        assert _get_price_momentum(ticker, years=3) is not None
+
     @pytest.mark.parametrize("timezone_name", ["Australia/Sydney", "America/New_York"])
     def test_price_momentum_preserves_provider_calendar_month_across_timezones(self, timezone_name):
         current_month = pd.Timestamp.now(tz=timezone_name).normalize().replace(day=1)
@@ -2967,21 +3007,48 @@ class TestFScoreSMA:
             "status": "unavailable",
         }
 
-    def test_yfinance_current_price_history_rejects_a_later_partial_close_row(self):
+    def test_yfinance_current_price_history_ends_at_the_last_complete_close(self):
         now = pd.Timestamp.now(tz="UTC")
         history = pd.DataFrame(
             {
-                "Open": [100.0, 101.0],
+                "Open": [100.0, np.nan],
                 "Close": [100.0, np.nan],
                 "Volume": [10, 12],
             },
-            index=pd.DatetimeIndex([now - pd.Timedelta(hours=167), now - pd.Timedelta(minutes=5)]),
+            index=pd.DatetimeIndex([now - pd.Timedelta(hours=30), now - pd.Timedelta(hours=6)]),
         )
         ticker = TickerData("SYNTH", source="yfinance")
         ticker._TickerData__yf = MagicMock()
         ticker._TickerData__yf.history.return_value = history
 
-        with pytest.raises(ValueError, match="Current price history is incomplete"):
+        assert ticker.history(period="5d")["Close"].tolist() == [100.0]
+        observation = next(iter(ticker.provenance()["observations"].values()))
+        assert observation["as_of"] == history.index[0].isoformat()
+
+    @pytest.mark.parametrize(
+        ("closes", "ages_in_hours"),
+        [
+            ([100.0, np.nan, 102.0], [54, 30, 6]),
+            ([100.0, np.nan, np.nan], [54, 30, 6]),
+            ([np.nan], [6]),
+            ([100.0, 0.0], [30, 6]),
+            ([100.0, np.inf], [30, 6]),
+            ([100.0, np.nan], [169, 6]),
+            ([100.0, np.nan], [6, 30]),
+            ([100.0, np.nan], [6, 6]),
+            ([100.0, np.nan], [6, -30]),
+        ],
+    )
+    def test_yfinance_current_price_history_rejects_other_incomplete_closes(self, closes, ages_in_hours):
+        now = pd.Timestamp.now(tz="UTC")
+        ticker = TickerData("SYNTH", source="yfinance")
+        ticker._TickerData__yf = MagicMock()
+        ticker._TickerData__yf.history.return_value = pd.DataFrame(
+            {"Close": closes},
+            index=pd.DatetimeIndex([now - pd.Timedelta(hours=age) for age in ages_in_hours]),
+        )
+
+        with pytest.raises(ValueError, match="incomplete|is stale|not unique and chronological|future observation"):
             ticker.history(period="5d")
 
         assert ticker.provenance()["observations"] == {}

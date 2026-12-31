@@ -13,7 +13,7 @@
     "server/platform/http.py": "fd5b5351ae2273c3e3881194b9c68abebfcd4936782a5c0124f25abe7c5b0a30",
     "server/platform/lazy.py": "02d308556a832bac486a651d0b7fa36e01ce2d34192e0b22b689d41b6e0f0ae0",
     "server/platform/market_data/access.py": "89a0fc603b6a37433de1a8bd412621d522b3718604b79929c61794b0e68efc57",
-    "server/platform/market_data/downloads.py": "91ed782ab02880c8311dcbe364fbed7b276e541ef1e877b0c142e0ff23327ba5",
+    "server/platform/market_data/downloads.py": "0523b8a05cfcafa3b7c62de8b17620c1f5216ce1bd0d7c840becc13771b107ec",
     "server/platform/market_data/fx_history.py": "27d055a5592f434f2d69b56b7433a96da70a5a64c25dcad00b994743fca10562",
     "server/platform/market_data/hicp_history.py": "0b1e16e80a4425a0dd5004d62cfe9ecba967dd095b24d8b35b2b49c731ffc35d",
     "server/platform/market_data/provider.py": "0ca0c37b68be03e3dcb612edd13dd6dbc21d648a35535da6c131726e85da3cb4",
@@ -33,7 +33,7 @@
     "server/plugins/service.py": "3da6d511e9953f123479c34bf3daf7bd4bff876034d67630d2f7979871c9ce51",
     "server/plugins/table.py": "03edc225d6aaaa840fa5c6b526175247c954b1b00e6382927edce569313e1c6a"
   },
-  "manifest_sha256": "811b5ee7bc9bea4302e2719e8907a34f95e2646c1c4708629cba9590fc8788ed",
+  "manifest_sha256": "6add5062c3cb9b38fa1809860522013409e230f116b5c5a48e8e2608d2a5a639",
   "schema_version": 1,
   "workflows": {
     "backtest": [

@@ -86,6 +86,9 @@ expire sooner.
 
 - Current price history must be unique, chronological, not in the future, and
   at most 7 days old. The 24-hour result TTL cannot extend this limit.
+- After a market closes, Yahoo can return a last row without a close. Meridian
+  then uses the close before it. The result records the date of that close. A
+  gap in an earlier row fails.
 - Raw Sharadar prices allow at most 5 minutes of future clock skew.
 - Unordered or duplicate observations fail. They are not sorted.
 - The market-data `fetched_at` and the Valuation `source_fetched_at` are the
@@ -157,6 +160,9 @@ financials.
 - A zero or invalid denominator fails each criterion that uses it. The
   exception is net debt to EBITDA: with EBITDA zero or below, it passes when
   net debt is zero or below. Other criteria stay scoreable.
+- When the income statement has no EBITDA row, EBITDA is EBIT plus reconciled
+  depreciation of the same fiscal period. When one of them is absent, EBITDA is
+  unavailable.
 - A three-year revenue CAGR needs four consecutive fiscal periods.
 - EPS growth, PEG, revenue YoY and margin trends need the newest two fiscal
   years to be consecutive. PEG comes only from that EPS comparison, never from
@@ -194,6 +200,9 @@ each Quality time-series horizon `N`.
   uses exactly `12 × N` completed monthly observations.
 - Price momentum uses provider-adjusted closes, never dividend-exclusive
   `Close`. The current month is excluded.
+- Yahoo omits the month of the start date, unless that date is the first day of
+  the month. The monthly query thus starts on the first day of a month. It asks
+  for one more month, because the exchange can still be in the previous month.
 - Month identity comes from the provider wall-clock date, not from UTC.
 - Each observation must be finite and positive. A missing or non-positive
   observation makes the metric unavailable. The window is never shortened.

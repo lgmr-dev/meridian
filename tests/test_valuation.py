@@ -2793,17 +2793,10 @@ class TestValueFiiBelowNormalGrowth:
             {"Close": [100.0, 100.0, 100.0]},
             index=_recent_price_index(3),
         )
+        today = pd.Timestamp.now(tz=UTC).tz_localize(None).normalize()
         mock_t.dividends = pd.Series(
-            [256.0, 128.0, 64.0, 16.0, 8.0],
-            index=pd.DatetimeIndex(
-                [
-                    _dt(2021, 12, 31),
-                    _dt(2022, 12, 31),
-                    _dt(2023, 12, 31),
-                    _dt(2024, 12, 31),
-                    _dt(2025, 12, 31),
-                ]
-            ),
+            [256.0, 128.0, 64.0, 16.0, 8.0, 4.0],
+            index=pd.DatetimeIndex([_dt(year, 12, 31) for year in range(today.year - 5, today.year)] + [today]),
         )
 
         result = value_fii("HGLG11.SA", market, cfg, ticker_obj=mock_t)

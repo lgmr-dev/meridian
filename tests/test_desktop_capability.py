@@ -355,7 +355,7 @@ def test_windows_is_not_a_build_runtime_or_release_target():
     assert not (ROOT / "src-tauri/icons/icon.ico").exists()
 
 
-def test_macos_backend_launcher_finds_payload_and_forwards_args(tmp_path: Path):
+def test_macos_backend_launcher_forwards_args_and_adds_homebrew_to_the_finder_path(tmp_path: Path):
     contents = tmp_path / "Meridian.app" / "Contents"
     macos = contents / "MacOS"
     payload_dir = contents / "Resources" / "meridian-backend-bundle"
@@ -367,16 +367,24 @@ def test_macos_backend_launcher_finds_payload_and_forwards_args(tmp_path: Path):
     launcher.chmod(0o755)
 
     payload = payload_dir / "meridian-backend"
-    payload.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
+    payload.write_text('#!/bin/sh\nprintf "%s\\n" "$@" "$PATH"\n', encoding="utf-8")
     payload.chmod(0o755)
 
+    finder_path = "/usr/bin:/bin:/usr/sbin:/sbin"
     result = subprocess.run(
         [launcher, "--host", "127.0.0.1", "--port", "43123"],
+        env={"PATH": finder_path},
         check=True,
         capture_output=True,
         text=True,
     )
-    assert result.stdout.splitlines() == ["--host", "127.0.0.1", "--port", "43123"]
+    assert result.stdout.splitlines() == [
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "43123",
+        f"{finder_path}:/opt/homebrew/bin",
+    ]
 
 
 def test_macos_signing_refuses_an_output_path_that_is_not_an_app_bundle(tmp_path):

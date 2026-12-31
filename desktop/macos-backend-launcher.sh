@@ -10,4 +10,4 @@ if [ ! -x "$backend" ]; then
     exit 127
 fi
 
-exec "$backend" "$@"
+PATH="$PATH:/opt/homebrew/bin" exec "$backend" "$@"

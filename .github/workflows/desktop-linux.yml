@@ -13,7 +13,6 @@ concurrency:
 jobs:
   desktop-linux-x64-app:
     name: desktop-linux-x64-app
-    if: "false"
     permissions:
       contents: read
     runs-on: ubuntu-26.04
@@ -37,7 +36,7 @@ jobs:
           else
             changed=""
           fi
-          PATTERN='^(server/|src-tauri/|rust-toolchain\.toml|desktop/|src/|index\.html|\.env\.desktop|requirements(-dev)?\.(lock|txt)|package\.json|package-lock\.json|Makefile$|Makefile\.desktop|vite\.config|\.nvmrc|\.python-version|\.github/workflows/desktop-linux\.yml)'
+          PATTERN='^(server/|src-tauri/|rust-toolchain\.toml|desktop/|src/|public/|index\.html|\.env\.desktop|requirements(-dev)?\.(lock|txt)|package\.json|package-lock\.json|Makefile$|Makefile\.desktop|vite\.config|\.nvmrc|\.python-version|\.github/workflows/desktop-linux\.yml)'
           if [ -n "$changed" ] && ! grep -qE "$PATTERN" <<<"$changed"; then
             echo "relevant=false" >> "$GITHUB_OUTPUT"
             echo "→ no desktop-relevant changes; skipping build, reporting success."
@@ -52,69 +51,55 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Preflight — runner contract (pinned toolchain + GUI libs)
+      - name: Set up Node
+        if: steps.filter.outputs.relevant == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install the GTK, WebKit and D-Bus packages
         if: steps.filter.outputs.relevant == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          [ "$(uname -s)" = "Linux" ]  || { echo "::error::runner is not Linux"; exit 1; }
-          [ "${{ runner.arch }}" = "X64" ] || { echo "::error::runner label is not X64"; exit 1; }
-          [ "$(uname -m)" = "x86_64" ] || { echo "::error::runner is not x86_64"; exit 1; }
-          os_id="$(. /etc/os-release 2>/dev/null && echo "${ID:-}-${VERSION_ID:-}")"
-          [ "$os_id" = "ubuntu-26.04" ] || { echo "::error::runner is '$os_id', not ubuntu-26.04 — the webkit2gtk-4.1/GTK3 package set this gate is keyed to. Use an Ubuntu 26.04 LTS runner (the documented contract)."; exit 1; }
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
+            dbus-daemon xvfb
+
+      - name: Install the pinned Rust toolchain and Tauri CLI
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        env:
+          TAURI_CLI_SHA256: 1da3864154731ca0c98436392d4793c70a3f151be7beb59d8aa17092aca53c1e
+        run: |
+          set -euo pipefail
+          rust_pin="$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' rust-toolchain.toml)"
+          rustup toolchain install "$rust_pin" --profile minimal
+          tauri_pin="$(tr -d '[:space:]' < desktop/tauri-cli.version)"
+          archive="$RUNNER_TEMP/cargo-tauri.tgz"
+          curl -fsSL "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v${tauri_pin}/cargo-tauri-x86_64-unknown-linux-gnu.tgz" -o "$archive"
+          printf '%s  %s\n' "$TAURI_CLI_SHA256" "$archive" | sha256sum -c -
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xzf "$archive" -C "$HOME/.cargo/bin" cargo-tauri
+
+      - name: Preflight — runner contract
+        if: steps.filter.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ "$(uname -s)/$(uname -m)" = "Linux/x86_64" ] || { echo "::error::runner is not Linux x86_64"; exit 1; }
           py_pin_minor="$(cut -d. -f1,2 < .python-version)"
           have_py="$(python3.12 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
-          [ "$have_py" = "$py_pin_minor" ] || { echo "::error::python $have_py != pin $py_pin_minor (the Set up Python step must provide python3.12)"; exit 1; }
+          [ "$have_py" = "$py_pin_minor" ] || { echo "::error::python $have_py != pin $py_pin_minor"; exit 1; }
+          have_node="$(node --version)"
+          [ "$have_node" = "v$(cat .nvmrc)" ] || { echo "::error::node $have_node != .nvmrc"; exit 1; }
           rust_pin="$(grep -m1 -oE '[0-9]+\.[0-9]+\.[0-9]+' rust-toolchain.toml)"
-          "$HOME/.cargo/bin/rustup" run "$rust_pin" rustc --version >/dev/null 2>&1 || { echo "::error::rust $rust_pin not installed (rustup toolchain install $rust_pin)"; exit 1; }
+          have_rust="$(rustc --version | cut -d' ' -f2)"
+          [ "$have_rust" = "$rust_pin" ] || { echo "::error::rust $have_rust != pin $rust_pin"; exit 1; }
           tauri_pin="$(tr -d '[:space:]' < desktop/tauri-cli.version)"
-          "$HOME/.cargo/bin/cargo-tauri" --version 2>/dev/null | grep -q "tauri-cli $tauri_pin" || { echo "::error::cargo-tauri != $tauri_pin (cargo install tauri-cli --version =$tauri_pin --locked)"; exit 1; }
-          command -v curl >/dev/null || { echo "::error::curl missing"; exit 1; }
-          command -v docker >/dev/null || { echo "::error::docker missing (run tools/provision-desktop-runner.sh)"; exit 1; }
-          docker info >/dev/null 2>&1 || { echo "::error::Docker Engine is unavailable to runner user '$(id -un)'"; exit 1; }
-          docker compose version >/dev/null 2>&1 || { echo "::error::Docker Compose plugin is unavailable to runner user '$(id -un)'"; exit 1; }
-          fnm_bin=""
-          for c in "$(command -v fnm 2>/dev/null || true)" \
-                   "$HOME/.local/share/fnm/fnm" \
-                   "${XDG_DATA_HOME:-$HOME/.local/share}/fnm/fnm" \
-                   "$HOME/.fnm/fnm" /usr/local/bin/fnm; do
-            [ -n "$c" ] && [ -x "$c" ] && { fnm_bin="$c"; break; }
-          done
-          [ -n "$fnm_bin" ] || { echo "::error::fnm not found for runner user '$(id -un)' (HOME=$HOME). Install it AS THE RUNNER USER (curl -fsSL https://fnm.vercel.app/install | bash), then restart the runner. Searched: \$PATH, ~/.local/share/fnm/fnm, \${XDG_DATA_HOME}/fnm/fnm, ~/.fnm/fnm, /usr/local/bin/fnm"; exit 1; }
-          echo "fnm: $fnm_bin"
-          command -v pkg-config >/dev/null || { echo "::error::pkg-config missing (sudo apt-get install -y pkg-config)"; exit 1; }
-          missing=""
-          for pc in gtk+-3.0 webkit2gtk-4.1 javascriptcoregtk-4.1 librsvg-2.0; do
-            pkg-config --exists "$pc" || missing="$missing $pc"
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::missing GTK/WebKit dev libs:$missing — provision once: sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev file build-essential"
-            exit 1
-          fi
-          command -v dpkg-deb        >/dev/null || { echo "::error::dpkg-deb missing (.deb bundler) — sudo apt-get install -y dpkg-dev"; exit 1; }
-          command -v dbus-run-session >/dev/null || { echo "::error::dbus-run-session missing — the WebKit launch needs a DBus session: sudo apt-get install -y dbus-user-session dbus-x11"; exit 1; }
-          if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
-            command -v Xvfb >/dev/null || { echo "::error::no DISPLAY/WAYLAND_DISPLAY and Xvfb missing — the launch-smoke needs a display. Run the runner inside a WSLg/X11 session, or: sudo apt-get install -y xvfb"; exit 1; }
-            echo "No live display; the launch-smoke will start Xvfb."
-          else
-            echo "Display available: DISPLAY='${DISPLAY:-}' WAYLAND_DISPLAY='${WAYLAND_DISPLAY:-}'."
-          fi
-          echo "Preflight OK: linux/x86_64, python $have_py, rust $rust_pin, cargo-tauri $tauri_pin, GTK/WebKit libs present."
-
-      - name: Select pinned Node via fnm (gate-only; daily node untouched)
-        if: steps.filter.outputs.relevant == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          export PATH="$HOME/.local/share/fnm:${XDG_DATA_HOME:-$HOME/.local/share}/fnm:$HOME/.fnm:$HOME/.local/bin:/usr/local/bin:$PATH"
-          command -v fnm >/dev/null 2>&1 || { echo "::error::fnm not on PATH in select-node step (preflight found it, but PATH differs)"; exit 1; }
-          eval "$(fnm env --shell bash)"
-          fnm install
-          node_bin="$(fnm exec --using "$(cat .nvmrc)" -- node -e 'console.log(require("path").dirname(process.execPath))')"
-          echo "$node_bin" >> "$GITHUB_PATH"
-          got="$("$node_bin/node" --version)"
-          echo "pinned node: $got (want v$(cat .nvmrc))"
-          [ "$got" = "v$(cat .nvmrc)" ] || { echo "::error::node $got != .nvmrc"; exit 1; }
+          [ "$("$HOME/.cargo/bin/cargo-tauri" --version)" = "tauri-cli $tauri_pin" ] || { echo "::error::cargo-tauri is not $tauri_pin"; exit 1; }
+          echo "Preflight OK: Linux x86_64, python $have_py, node $have_node, rust $rust_pin, cargo-tauri $tauri_pin."
 
       - name: Install locked deps (pip --require-hashes + npm ci)
         if: steps.filter.outputs.relevant == 'true'
@@ -243,13 +228,3 @@ jobs:
           kill -0 "$APID" 2>/dev/null || { echo "::error::app died during /health/deep"; cat /tmp/meridian-app-smoke.log; exit 1; }
           [ "$deep" = "200" ] || { echo "::error::launched app /health/deep != 200 ($deep)"; cat /tmp/meridian-app-smoke.log; exit 1; }
           echo "Launch-smoke OK: .deb app launched, spawned its sidecar, and served /health/deep on ${APP_PORT}."
-
-      - name: Cleanup build artifacts (always)
-        if: always()
-        shell: bash
-        run: |
-          rm -rf .venv-desktop src-tauri/binaries desktop/dist desktop/build \
-                 src-tauri/target/release/bundle \
-                 src-tauri/target/*/release/bundle \
-                 "${RUNNER_TEMP:-/tmp}/meridian-deb-root" 2>/dev/null || true
-          true

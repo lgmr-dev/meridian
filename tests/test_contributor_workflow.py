@@ -85,7 +85,7 @@ def test_the_publication_gate_secret_never_blocks_a_fork_or_dependabot_pull_requ
 
 
 def test_no_job_of_a_pull_request_mixes_the_publication_gate_secret_with_installed_packages():
-    for name in ("ci.yml", "desktop-macos.yml", "privacy.yml"):
+    for name in ("ci.yml", "desktop-macos.yml", "desktop-linux.yml", "privacy.yml"):
         for job_name, job in yaml.safe_load((ROOT / ".github/workflows" / name).read_text())["jobs"].items():
             if "secrets." in str(job):
                 commands = " ".join(str(step.get("run", "")) for step in job["steps"])
@@ -135,18 +135,6 @@ def test_required_desktop_checks_fail_safe_to_build_when_diff_resolution_fails()
         assert 'if [ -n "$changed" ]' in script
 
 
-def test_linux_desktop_provisioner_fails_closed_on_os_or_architecture_drift():
-    blob = (ROOT / "tools/provision-desktop-runner.sh").read_text(encoding="utf-8")
-
-    assert '[ "$os_id" = "ubuntu-26.04" ] || {' in blob
-    assert '[ "$(uname -m)" = "x86_64" ] || {' in blob
-    assert "aarch64" not in blob
-    assert "exit 1" in blob
-    assert "docker.io docker-compose-v2" in blob
-    assert 'sudo usermod -aG docker "$runner_user"' in blob
-    assert "sudo systemctl enable --now docker" in blob
-
-
 def test_workflows_are_least_privilege_and_do_not_persist_credentials():
     for path in (ROOT / ".github" / "workflows").glob("*.yml"):
         workflow = yaml.safe_load(path.read_text())
@@ -154,7 +142,7 @@ def test_workflows_are_least_privilege_and_do_not_persist_credentials():
             assert workflow["permissions"] == {}
             [app_job] = workflow["jobs"].values()
             assert app_job["permissions"] == {"contents": "read"}
-            assert app_job.get("if") == ("false" if path.name == "desktop-linux.yml" else None)
+            assert "if" not in app_job
         else:
             assert workflow["permissions"] == {"contents": "read"}
         for job in workflow["jobs"].values():

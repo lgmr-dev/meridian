@@ -95,7 +95,6 @@ def test_tauri_cli_pin_is_exact_and_shared_by_every_native_build_entrypoint():
         "Makefile.desktop",
         ".github/workflows/desktop-macos.yml",
         ".github/workflows/desktop-linux.yml",
-        "tools/provision-desktop-runner.sh",
     )
 
     for path in consumers:

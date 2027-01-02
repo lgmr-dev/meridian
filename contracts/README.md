@@ -54,6 +54,8 @@ For the `sharadar` provider only, the host also needs these relations:
   `TICKERS` observation of the same ticker, and no other observation.
 - A `validate` answer with `valid` true or with a `name` has a `TICKERS`
   observation of the requested ticker.
+- An `info` answer with `marketCap` or `sharesOutstanding` has an `SF1`
+  observation of the requested ticker.
 
 ## Problems in the host log
 

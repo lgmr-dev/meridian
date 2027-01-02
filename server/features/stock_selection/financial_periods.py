@@ -9,6 +9,7 @@ import pandas as pd
 
 MIN_ANNUAL_PERIOD_DAYS = 360
 MAX_ANNUAL_PERIOD_DAYS = 375
+MAX_ANNUAL_REPORT_AGE_MONTHS = 17
 BASIC_SHARES_KEY = "Basic Average Shares"
 ORDINARY_SHARES_KEY = "Ordinary Shares Number"
 
@@ -130,6 +131,13 @@ def finite_alias_row_with_gaps(
         if qualifying >= minimum_finite:
             return label, tuple(values)
     return None
+
+
+def annual_report_is_current(period_end: pd.Timestamp) -> bool:
+    limit = period_end + pd.DateOffset(months=MAX_ANNUAL_REPORT_AGE_MONTHS)
+    if period_end.is_month_end:
+        limit += pd.offsets.MonthEnd(0)
+    return datetime.now(UTC).date() <= limit.date()
 
 
 def chronological_observation_periods(

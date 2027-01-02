@@ -21,13 +21,14 @@ from server.platform.market_data.downloads import _write_ticker_manifest, downlo
 from server.platform.market_data.provider import ProviderUnavailable, SourceInvalid, SourceUnavailable
 from server.plugins import contract
 from server.plugins.errors import PluginCrashed
-from server.plugins.market_adapter import STATEMENT_LABELS
+from server.plugins.market_adapter import _SHARADAR_IDENTITY_KEYS, STATEMENT_LABELS
 from server.stock_selection_contract import FII_OBSERVATION_MAX_AGE
 from tests.market_fixture import (
     FII_BINDING,
     FII_PLUGIN,
     PLUGIN,
     MarketFixture,
+    fiscal_year_end,
     fund_answer,
     fund_fixture,
     fund_meta,
@@ -63,6 +64,10 @@ def _serving(answer: dict, *, rehash: bool = True):
 
 def _other_dimension(observation: dict) -> None:
     observation["identity"] = observation["identity"].replace("MRY", "ARQ")
+
+
+def _aged(rows: list[dict], years: int) -> list[dict]:
+    return [{**row, "reportperiod": fiscal_year_end(years + index)} for index, row in enumerate(rows)]
 
 
 def _screening_files(data_dir: Path) -> list[Path]:
@@ -239,6 +244,36 @@ def test_a_partial_info_answer_is_valid_and_drops_missing_fields(market_fixture)
     assert "beta" not in info and "is_etf" not in info
     assert info["quoteType"] == "EQUITY"
     assert isinstance(info["marketCap"], float)
+
+
+def test_sharadar_share_data_needs_the_sf1_observation_of_the_requested_ticker(market_fixture):
+    market = market_fixture(["SYNA"])
+    answer = market._info({"ticker": "SYNA", "beta": True})
+    answer["observations"] = [
+        entry for entry in answer["observations"] if json.loads(entry["identity"])["table"] != "SF1"
+    ]
+
+    with pytest.raises(SourceInvalid):
+        _serving(answer).info("SYNA", beta=True)
+    answer["observations"].append(market._observation("SF1", "SPY", dimension="MRY"))
+    with pytest.raises(SourceInvalid):
+        _serving(answer).info("SYNA", beta=True)
+
+
+def test_the_info_answer_of_an_unknown_sharadar_ticker_needs_no_sf1_observation(market_fixture):
+    assert market_fixture([]).provider().info("XXXX11.SA", beta=False)["quoteType"] == "EQUITY"
+
+
+def test_the_adapter_and_the_result_check_require_the_same_sharadar_identity_keys(market_fixture):
+    values = {"provider": "sharadar", "ticker": "SYNA", "dimension": "MRY", "start": "2021-01-01"}
+    market = market_fixture([])
+
+    for table, keys in _SHARADAR_IDENTITY_KEYS.items():
+        entry = market._observation(table, "SYNA")
+        for changed in [set(), *({key} for key in {*values, "table"})]:
+            identity = {key: {**values, "table": table}[key] for key in keys ^ changed}
+            accepted = stock_selection_contract.sharadar_source_observation({**entry, "identity": identity}) is not None
+            assert accepted == (not changed), (table, changed)
 
 
 def test_the_statement_labels_equal_the_contract_labels():
@@ -630,6 +665,45 @@ def test_a_reit_without_statements_is_a_warning_row_but_source_invalid_is_an_err
     assert any("proxy" in warning or "unavailable" in warning for warning in warning_row["warnings"])
     assert error_row["error"] is not None
     assert _screening_files(tmp_path / "invalid") == []
+
+
+@pytest.mark.parametrize("meta", [{}, REIT_META, FINANCIAL_META], ids=["stock", "reit", "financial"])
+def test_a_sharadar_filer_without_a_current_annual_report_gives_error_rows(tmp_path, market_fixture, meta, monkeypatch):
+    market = market_fixture(["SYNA", "SYNB"])
+    market.meta["SYNA"] = stock_meta("SYNA", **meta)
+    market.sf1["SYNA"] = _aged(market.sf1["SYNA"], 4)
+
+    screened = _screen(market, tmp_path / "screen", "SYNA")
+    valued = _value(market, tmp_path / "value", "SYNA", monkeypatch)
+
+    assert screened["error"] is not None and valued["error"] is not None
+    assert valued["fair_value"] is None
+    assert _screening_files(tmp_path / "screen") == []
+    assert _screen(market, tmp_path / "screen", "SYNB")["error"] is None
+
+
+def test_annual_data_of_two_sf1_snapshots_gives_one_error_row(tmp_path, market_fixture):
+    market = market_fixture(["SYNA"])
+    statements = market._statements
+
+    def refreshed_for_cash_flow(body):
+        answer = statements(body)
+        if body["kind"] == "cashflow":
+            for entry in answer["observations"]:
+                entry["sha256"] = "1" * 64
+        return answer
+
+    market._statements = refreshed_for_cash_flow
+
+    assert _screen(market, tmp_path, "SYNA")["error"] is not None
+    assert _screening_files(tmp_path) == []
+
+
+def test_a_sharadar_row_has_a_price_but_no_market_capitalization(tmp_path, market_fixture):
+    row = _screen(market_fixture(["SYNA"]), tmp_path, "SYNA")
+
+    assert row["error"] is None and row["price"] > 0
+    assert (row["market_cap"], row["free_cash_flow_yield"]) == (None, None)
 
 
 def test_a_provider_update_misses_the_screening_cache_once(tmp_path, market_fixture):

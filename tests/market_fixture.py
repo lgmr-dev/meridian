@@ -62,6 +62,10 @@ _QUOTE_TYPES = {
 BETA_LOOKBACK = pd.DateOffset(years=5, months=2)
 
 
+def fiscal_year_end(years_before_last: int = 0) -> str:
+    return f"{datetime.now(UTC).year - 1 - years_before_last}-12-31"
+
+
 def decimal_string(value: float) -> str:
     return format(Decimal(repr(float(value))), "f")
 

@@ -27,6 +27,7 @@ from server.features.stock_selection.financial_periods import (
     BASIC_SHARES_KEY,
     ORDINARY_SHARES_KEY,
     FinancialPeriodError,
+    annual_report_is_current,
     chronological_observation_periods,
     complete_finite_alias_row,
     complete_statement_shares_window,
@@ -2229,6 +2230,8 @@ class TickerData:
                     sharadar_source_observation(entry) is None for entry in captured_sources.values()
                 ):
                     raise SourceInvalid(key)
+                if self._mixes_annual_snapshots(captured_sources):
+                    raise SourceInvalid(key)
             else:
                 try:
                     value = loader()
@@ -2253,6 +2256,14 @@ class TickerData:
                 ]
                 self._source_observations.update(captured_sources)
         return self._memo[key]
+
+    def _mixes_annual_snapshots(self, captured_sources: dict[str, dict]) -> bool:
+        return any(
+            entry["identity"].get("table") == "SF1"
+            and source_key in self._source_observations
+            and self._source_observations[source_key]["sha256"] != entry["sha256"]
+            for source_key, entry in captured_sources.items()
+        )
 
     def provenance(self) -> dict:
         info = self._memo.get("info") if isinstance(self._memo.get("info"), dict) else {}
@@ -2288,7 +2299,7 @@ class TickerData:
             if self._named
             else (lambda: self._yahoo("financials", lambda yf_ticker: yf_ticker.financials))
         )
-        return self._remember("financials", lambda: self._validated_statement(loader(), "income"))
+        return self._remember("financials", lambda: self._current_statement(loader(), "income"))
 
     @property
     def balance_sheet(self) -> pd.DataFrame:
@@ -2297,7 +2308,7 @@ class TickerData:
             if self._named
             else (lambda: self._yahoo("balance_sheet", lambda yf_ticker: yf_ticker.balance_sheet))
         )
-        return self._remember("balance_sheet", lambda: self._validated_statement(loader(), "balance sheet"))
+        return self._remember("balance_sheet", lambda: self._current_statement(loader(), "balance sheet"))
 
     @property
     def cashflow(self) -> pd.DataFrame:
@@ -2306,7 +2317,7 @@ class TickerData:
             if self._named
             else (lambda: self._yahoo("cashflow", lambda yf_ticker: yf_ticker.cashflow))
         )
-        return self._remember("cashflow", lambda: self._validated_statement(loader(), "cash flow"))
+        return self._remember("cashflow", lambda: self._current_statement(loader(), "cash flow"))
 
     @property
     def dividends(self) -> pd.Series:
@@ -2325,16 +2336,19 @@ class TickerData:
         def load():
             value = loader()
             if value is not None and not value.empty:
-                chronological_observation_periods(value.index, "Dividend history")
+                periods = chronological_observation_periods(value.index, "Dividend history")
+                if self.source == "sharadar" and not annual_report_is_current(periods[-1]):
+                    raise MarketDataFault("source_stale", "dividends")
             return value
 
         return self._remember("dividends", load)
 
-    @staticmethod
-    def _validated_statement(frame: pd.DataFrame, label: str) -> pd.DataFrame:
-        if frame is not None and not frame.empty:
-            statement_periods(frame, label)
-        return frame
+    def _current_statement(self, frame: pd.DataFrame, label: str) -> pd.DataFrame:
+        if frame is None or frame.empty or annual_report_is_current(statement_periods(frame, label)[0]):
+            return frame
+        if self.source == "sharadar":
+            raise MarketDataFault("source_stale", label)
+        return pd.DataFrame()
 
     @property
     def dividend_observation_kind(self) -> str:
@@ -2733,7 +2747,11 @@ class ScreeningEngine:
             result.type = asset_type
 
             result.sector = validated_optional_display_text(info.get("sector"), "sector")
-            result.market_cap = _validated_optional_provider_number(info.get("marketCap"), "Market capitalization")
+            result.market_cap = (
+                None
+                if self._data_source == "sharadar" and t.source == "sharadar"
+                else _validated_optional_provider_number(info.get("marketCap"), "Market capitalization")
+            )
             result.pe_ratio = (
                 _validated_optional_provider_number(info.get("trailingPE"), "Trailing P/E")
                 if statements_match_price

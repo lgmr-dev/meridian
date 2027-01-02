@@ -26,14 +26,14 @@
     "server/plugins/inventory.py": "4adaefd99fdfad670caca13ab082c34c0dd404ae47f64e8f4fcda6c52dc576ad",
     "server/plugins/launcher.py": "862c8ec021cc99b59c1efe481d5f8364dd491fcc29209d07e81c8ed42ee19f98",
     "server/plugins/market.py": "da34c2c601f6301f7444e5aa39e6b5364e27ca3f3b3af4fdd6cd8c2b9b4a0f2a",
-    "server/plugins/market_adapter.py": "9e32bd05dea2f8f429ef30c842d95b8403baf62d6b03cf304f49ab3cc6833cb3",
+    "server/plugins/market_adapter.py": "303260c03a0955958bf0e2872b00fdd4cb7e08a856f394c2d44938c1eecbaf6f",
     "server/plugins/paths.py": "66c10f68a014f0c9800249f87d42c6a9e9fca5b92f14a7f779eb6ae8de6ef2cf",
     "server/plugins/registry.py": "99c561a8736bf910d3051fd53ca7e17dae9158018392876101453afd2644367f",
     "server/plugins/secrets.py": "7ffd7888ff6d612237302bd0fed25af6cfaebc3d52fd62a6831091d20f5cc087",
     "server/plugins/service.py": "3da6d511e9953f123479c34bf3daf7bd4bff876034d67630d2f7979871c9ce51",
     "server/plugins/table.py": "03edc225d6aaaa840fa5c6b526175247c954b1b00e6382927edce569313e1c6a"
   },
-  "manifest_sha256": "3d76cef09069bfef3e0eb54925207df4ddd38905e24634b5d6b67e18b2b16ddf",
+  "manifest_sha256": "1ecbc4370b1b3dc70a628624e4c6445e556e338c8c4fb1747cda8bde3d1f0c62",
   "schema_version": 1,
   "workflows": {
     "backtest": [

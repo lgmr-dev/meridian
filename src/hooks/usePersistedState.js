@@ -13,7 +13,6 @@ import {
 } from "../utils/persistedMerge";
 
 const VERSION_KEY = "meridian:versions";
-const NO_REMOTE_STATE = Symbol("no remote state");
 const identity = (value) => value;
 const acceptAll = () => true;
 
@@ -112,7 +111,6 @@ function mergeRemoteValue(key, current, incoming, currentDeliveryMeta, incomingD
 
 export default function usePersistedState(key, defaults, options = {}) {
   const { notifyChange, withStorageOwnership } = useConfigSync();
-  const remoteStateRef = useRef(NO_REMOTE_STATE);
   const deliveryMetaRef = useRef(null);
   const initialPersistenceIssueRef = useRef(null);
   const {
@@ -135,7 +133,7 @@ export default function usePersistedState(key, defaults, options = {}) {
   const observedLocalValueRef = useRef(null);
   const lastAuthoredValueRef = useRef(null);
 
-  const [state, setRawState] = useState(() => {
+  const readInitialValue = () => {
     const keyRules = persistedKeyRules(key);
     let saved = null;
     try {
@@ -187,7 +185,9 @@ export default function usePersistedState(key, defaults, options = {}) {
               : "hydrate";
     }
     return projectValue(JSON.parse(JSON.stringify(defaults)));
-  });
+  };
+  const [entry, setEntry] = useState(() => ({ value: readInitialValue(), isLocalEdit: false }));
+  const { value: state, isLocalEdit } = entry;
   const writeBlockedRef = useRef(
     preserveTypeMismatches && initialPersistenceIssueRef.current != null
   );
@@ -215,18 +215,19 @@ export default function usePersistedState(key, defaults, options = {}) {
 
   const setState = useCallback(
     (updater) => {
-      setRawState((prev) => {
-        if (writeBlockedRef.current) return prev;
-        if (persistenceIssueRef.current === "corrupt") return prev;
+      setEntry((prevEntry) => {
+        const prev = prevEntry.value;
+        if (writeBlockedRef.current) return prevEntry;
+        if (persistenceIssueRef.current === "corrupt") return prevEntry;
         const next = typeof updater === "function" ? updater(prev) : updater;
-        if (Object.is(next, prev)) return prev;
+        if (Object.is(next, prev)) return prevEntry;
         try {
           const prepared = prepareLocalValue(key, prev, projectValue(next));
           stateRef.current = prepared;
-          return prepared;
+          return Object.is(prepared, prev) ? prevEntry : { value: prepared, isLocalEdit: true };
         } catch {
           setPersistenceIssue(validateParsedValue ? "corrupt" : "invalid");
-          return prev;
+          return prevEntry;
         }
       });
     },
@@ -285,9 +286,10 @@ export default function usePersistedState(key, defaults, options = {}) {
           if (reconcileLocalValue) observedLocalValueRef.current = JSON.stringify(committed);
         }
         if (!jsonEqual(committed, value) && stateRef.current === value) {
-          remoteStateRef.current = committed;
           stateRef.current = committed;
-          setRawState((current) => (current === value ? committed : current));
+          setEntry((current) =>
+            current.value === value ? { value: committed, isLocalEdit: false } : current
+          );
         }
         return issue == null;
       }),
@@ -312,12 +314,8 @@ export default function usePersistedState(key, defaults, options = {}) {
   useEffect(() => {
     if (Object.is(lastObservedStateRef.current, state)) return;
     lastObservedStateRef.current = state;
-    if (Object.is(remoteStateRef.current, state)) {
-      remoteStateRef.current = NO_REMOTE_STATE;
-      return;
-    }
-    void commitLocalValue(state);
-  }, [commitLocalValue, state]);
+    if (isLocalEdit) void commitLocalValue(state);
+  }, [commitLocalValue, state, isLocalEdit]);
 
   useEffect(() => {
     const applyRemoteValue = (newValue, replace, forceReplace = false, resetDraft = true) => {
@@ -427,7 +425,6 @@ export default function usePersistedState(key, defaults, options = {}) {
           persistenceIssueRef.current = null;
           if (replace && resetDraft && (forceReplace || incomingWinsDelivery))
             setReplacementVersion((value) => value + 1);
-          if (stateChanged) remoteStateRef.current = projected;
 
           if (newValue == null) {
             removeStoredValue(key);
@@ -450,7 +447,9 @@ export default function usePersistedState(key, defaults, options = {}) {
           return stateChanged ? projected : current;
         })();
         stateRef.current = nextState;
-        setRawState(nextState);
+        setEntry((current) =>
+          Object.is(current.value, nextState) ? current : { value: nextState, isLocalEdit: false }
+        );
         window.dispatchEvent(
           new window.CustomEvent("meridian:persisted-remote-change", { detail: { key } })
         );

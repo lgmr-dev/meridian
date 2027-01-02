@@ -404,6 +404,21 @@ describe("real-estate request plan identity", () => {
     expect(isRealEstateMainResultForRequest(result, request, "request-id")).toBe(false);
   });
 
+  it("authenticates a Brazilian sale gain after the monthly reduction factor", () => {
+    const request = buildPlan({ reCfg: { ...reCfg, countries: ["br"] } }).requests[0].main;
+    const result = realEstateMainResult(request, "request-id", request.property_price * 2);
+    const zeroDelta = result.sensitivity.find(
+      (cell) =>
+        cell.appreciation_delta === 0 &&
+        cell.mortgage_rate_delta === 0 &&
+        cell.investment_return_delta === 0
+    );
+    zeroDelta.breakeven_month = result.breakeven_month;
+
+    expect(result.buy_path.at(-1).capital_gains_taxable_gain).toBeGreaterThan(0);
+    expect(isRealEstateMainResultForRequest(result, request, "request-id")).toBe(true);
+  });
+
   it("rejects an unauthenticated intermediate sale-adjusted wealth value", () => {
     const request = buildPlan({ reCfg: { ...reCfg, countries: ["br"] } }).requests[0].main;
     const result = realEstateMainResult(request, "request-id");

@@ -2042,6 +2042,23 @@ describe("Stock Selection persisted result integrity", () => {
     expect(validatePersistedValuationResult(result).valid).toBe(false);
   });
 
+  it("accepts P/E quartiles that NumPy rounds up at the half cent", () => {
+    const result = valuationResult();
+    Object.assign(result.results[0], {
+      pe_ratio: 20,
+      pe_history: {
+        values: [38.82, 33.76, 13.92, 6.98],
+        p25: 12.19,
+        median: 23.84,
+        p75: 35.03,
+        current: 20,
+        current_percentile: 0.5,
+      },
+    });
+
+    expect(validatePersistedValuationResult(result)).toEqual({ valid: true, reason: null });
+  });
+
   it.each([
     ["p25", 15.01],
     ["current_percentile", 0.51],

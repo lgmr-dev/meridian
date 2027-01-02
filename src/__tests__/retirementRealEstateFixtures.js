@@ -47,7 +47,7 @@ function saleAdjustment(request, propertyValue, month) {
     return { sellingCosts, taxableGain, tax, exemption };
   }
 
-  taxableGain = Math.max(netProceeds - acquisitionBasis, 0);
+  taxableGain = Math.max(netProceeds - acquisitionBasis, 0) / 1.0035 ** (month + 1);
   if (policy.br_exemption === "unique_property") {
     if (propertyValue <= 440_000 * request.brl_to_analysis_rate) {
       taxableGain = 0;
@@ -80,7 +80,11 @@ function sweepPrices(request) {
   return [...new Set(prices)].sort((left, right) => left - right);
 }
 
-export function realEstateMainResult(request, requestId = "request-1") {
+export function realEstateMainResult(
+  request,
+  requestId = "request-1",
+  laterPropertyValue = request.property_price
+) {
   const holdingMonths = request.holding_years * 12;
   const usage = request.usage ?? "primary";
   const downPayment = request.property_price * request.mortgage.down_payment_pct;
@@ -92,7 +96,7 @@ export function realEstateMainResult(request, requestId = "request-1") {
   const mortgageBalance = request.property_price - downPayment;
   const openingBuyPortfolio = request.initial_wealth - downPayment - closingCosts;
   const buyPath = Array.from({ length: holdingMonths + 1 }, (_, month) => {
-    const propertyValue = roundMoney(request.property_price);
+    const propertyValue = roundMoney(month === 0 ? request.property_price : laterPropertyValue);
     const propertyEquity = roundMoney(propertyValue - mortgageBalance);
     const investmentPortfolio = roundMoney(openingBuyPortfolio + month);
     const totalNetWorth = roundMoney(propertyEquity + investmentPortfolio);

@@ -188,7 +188,7 @@ fact in an incompatible currency, stops the run.
 
 The sources are § 23 EStG and BMF EStH 2025, Anhang 26, for Germany. For
 Brazil, they are Lei 13.259/2016, Lei 9.250/1995 art. 23, Lei 11.196/2005
-art. 39 and the Receita Federal IRPF 2026 guidance.
+art. 39 and art. 40, and the Receita Federal IRPF 2026 guidance.
 
 Germany:
 
@@ -201,7 +201,10 @@ Germany:
 
 Brazil:
 
-- The gain uses the statutory progressive brackets of 15 % to 22.5 %.
+- The model buys the property in month 0. The gain is divided by 1.0035 for
+  each calendar month from the purchase month through the sale month, and both
+  months count (Lei 11.196/2005 art. 40 § 1 II, factor FR2).
+- The reduced gain uses the statutory progressive brackets of 15 % to 22.5 %.
 - The unique-property exemption and the residential reinvestment treatment
   apply only when the user confirms the qualifying facts.
 - The unique-property exemption applies when the sale price is R$440,000 or
@@ -216,10 +219,9 @@ Brazil:
 For both countries, the basis is the purchase price plus the acquisition
 costs. For a taxable German investment sale, the annual depreciation already
 claimed, times the holding period in years, reduces the basis. The basis
-cannot fall below zero. The taxable gain is
-the sale price minus the selling costs minus the basis. It cannot fall below
-zero. The German exemptions apply before this calculation. The Brazilian
-exemptions apply to the gain.
+cannot fall below zero. The gain is the sale price minus the selling costs
+minus the basis. It cannot fall below zero. The German exemptions apply before
+this calculation. The Brazilian reduction and exemptions apply to the gain.
 
 Each terminal sale result records the tax year, the source, the policy
 currency and the conversion rate that it used. The sweeps do not record them.

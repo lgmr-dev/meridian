@@ -324,7 +324,8 @@ function expectedSaleAdjustment(request, propertyValue, month) {
   }
 
   if (request.country !== "br" || !isFiniteNumber(request.brl_to_analysis_rate)) return null;
-  taxableGain = Math.max(netProceeds - acquisitionBasis, 0);
+  const calendarMonthsHeld = month + 1;
+  taxableGain = Math.max(netProceeds - acquisitionBasis, 0) / 1.0035 ** calendarMonthsHeld;
   if (policy.br_exemption === "unique_property") {
     if (propertyValue <= 440_000 * request.brl_to_analysis_rate) {
       taxableGain = 0;

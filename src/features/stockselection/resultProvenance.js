@@ -1026,10 +1026,18 @@ function percentile(values, quantile) {
   const position = (sorted.length - 1) * quantile;
   const lowerIndex = Math.floor(position);
   const upperIndex = Math.ceil(position);
-  if (lowerIndex === upperIndex) return sorted[lowerIndex];
-  return (
-    sorted[lowerIndex] * (upperIndex - position) + sorted[upperIndex] * (position - lowerIndex)
-  );
+  const lower = sorted[lowerIndex];
+  const upper = sorted[upperIndex];
+  const fraction = position - lowerIndex;
+  return fraction >= 0.5
+    ? upper - (upper - lower) * (1 - fraction)
+    : lower + (upper - lower) * fraction;
+}
+
+function median(values) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 function validatePeHistory(history, row) {
@@ -1049,7 +1057,7 @@ function validatePeHistory(history, row) {
   }
   const expectedQuantiles = {
     p25: publishedFiniteValue(percentile(history.values, 0.25), 2),
-    median: publishedFiniteValue(percentile(history.values, 0.5), 2),
+    median: publishedFiniteValue(median(history.values), 2),
     p75: publishedFiniteValue(percentile(history.values, 0.75), 2),
   };
   if (

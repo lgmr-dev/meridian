@@ -652,7 +652,7 @@ class TestTaxOnSale:
         result = re_engine.run(cfg)
         final_buy = result["buy_path"][-1]
         expected_basis = 500_000 * 1.10
-        expected_gain = max(final_buy["property_value"] * 0.98 - expected_basis, 0)
+        expected_gain = max(final_buy["property_value"] * 0.98 - expected_basis, 0) / 1.0035**241
         assert final_buy["capital_gains_taxable_gain"] == pytest.approx(expected_gain, abs=0.02)
         assert final_buy["capital_gains_tax"] == pytest.approx(expected_gain * 0.15, abs=0.02)
 
@@ -670,8 +670,9 @@ class TestTaxOnSale:
             analysis_currency="BRL",
             brl_to_analysis_rate=1.0,
         )
-        taxable = re_engine._sale_tax(cfg, 20_100_000, 100_000, 12)
-        assert taxable["taxable_gain"] == 20_000_000
+        reduction = 1.0035**13
+        taxable = re_engine._sale_tax(cfg, 100_000 + 20_000_000 * reduction, 100_000, 12)
+        assert taxable["taxable_gain"] == pytest.approx(20_000_000)
         assert taxable["tax"] == pytest.approx(5_000_000 * 0.15 + 5_000_000 * 0.175 + 10_000_000 * 0.20)
 
         cfg.tax_on_sale.br_exemption = "unique_property"
@@ -682,8 +683,8 @@ class TestTaxOnSale:
         cfg.tax_on_sale.br_exemption = "residential_reinvestment"
         cfg.tax_on_sale.br_reinvestment_pct = 0.75
         reinvested = re_engine._sale_tax(cfg, 500_000, 100_000, 12)
-        assert reinvested["taxable_gain"] == pytest.approx(100_000)
-        assert reinvested["tax"] == pytest.approx(15_000)
+        assert reinvested["taxable_gain"] == pytest.approx(100_000 / reduction)
+        assert reinvested["tax"] == pytest.approx(15_000 / reduction)
 
     def test_brazil_thresholds_convert_from_brl_into_analysis_currency(self, re_engine):
         cfg = RealEstateConfig(
@@ -700,8 +701,8 @@ class TestTaxOnSale:
             brl_to_analysis_rate=0.20,
         )
 
-        taxable = re_engine._sale_tax(cfg, 4_100_000, 100_000, 12)
-        assert taxable["taxable_gain"] == 4_000_000
+        taxable = re_engine._sale_tax(cfg, 100_000 + 4_000_000 * 1.0035**13, 100_000, 12)
+        assert taxable["taxable_gain"] == pytest.approx(4_000_000)
         assert taxable["tax"] == pytest.approx(1_000_000 * 0.15 + 1_000_000 * 0.175 + 2_000_000 * 0.20)
         assert taxable["policy_currency"] == "BRL"
         assert taxable["policy_to_analysis_rate"] == 0.20

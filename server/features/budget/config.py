@@ -3083,4 +3083,8 @@ def _budget_source_fingerprint(value: object) -> str:
 
 def _prepare_budget_user_config(key, value, *, stored=False):
     _validate_budget_dataset_key(key, value)
+    try:
+        json.dumps(value, allow_nan=False)
+    except ValueError as exc:
+        raise BudgetConfigValidationError("budget contains a non-finite number") from exc
     return _prepare_budget_config_for_persistence(value, allow_legacy_repair=stored)

@@ -796,7 +796,7 @@ export const PT_BR = {
         saleTaxSource: "Fonte",
         germanSaleTaxSource: "§23 EStG; BMF EStH 2025, Anhang 26.",
         brazilSaleTaxSource:
-          "Orientação IRPF 2026 da Receita Federal (ano-calendário 2025); Lei 9.250/1995 art. 23; Lei 11.196/2005 art. 39; Lei 13.259/2016.",
+          "Orientação IRPF 2026 da Receita Federal (ano-calendário 2025); Lei 9.250/1995 art. 23; Lei 11.196/2005 art. 39 e art. 40; Lei 13.259/2016.",
         saleTaxCaveat:
           "Resultado apenas para planejamento, não é orientação para declaração. A estimativa segue os fatos selecionados e, nas vendas tributáveis de investimento na Alemanha, sua alíquota marginal; ela não afirma cobrir todos os casos.",
       },
@@ -2507,7 +2507,7 @@ export const PT_BR = {
     cvarAlpha:
       "Probabilidade de cauda para o Valor em Risco Condicional (CVaR). \u03B1=5% otimiza a perda m\u00e9dia nos piores 5% dos meses \u2014 medida coerente de risco (Artzner et al. 1999) que, ao contr\u00e1rio da volatilidade, penaliza risco assim\u00e9trico de queda forte. \u03B1 menor = foco em cauda mais extrema (exige hist\u00f3rico maior). Faixa 1\u201320%.",
     blViews:
-      "Black-Litterman permite expressar vis\u00f5es de investimento e fazer o otimizador respeit\u00e1-las. Cada vis\u00e3o: escolha um ativo (ou dois para relativa), informe retorno esperado e confian\u00e7a (0\u2013100%). A distribuição a posteriori bayesiana combina suas vis\u00f5es com a distribuição a priori de equil\u00edbrio (\u03C0 = \u03B4\u03A3w_market), puxando \u03BC mais forte em dire\u00e7\u00e3o a vis\u00f5es com maior confian\u00e7a. A aplicação por bootstrap leva a influência das visões aos cenários conjuntos factíveis da alocação. Fonte: He & Litterman (1999), Idzorek (2005).",
+      "Black-Litterman permite expressar vis\u00f5es de investimento e fazer o otimizador respeit\u00e1-las. Cada vis\u00e3o: escolha um ativo (ou dois para relativa), informe retorno esperado e confian\u00e7a (0\u2013100%). A distribuição a posteriori bayesiana combina suas vis\u00f5es com a distribuição a priori de equil\u00edbrio (r_f + \u03C0, em que \u03C0 = \u03B4\u03A3w_market é o retorno excedente implícito sobre a taxa livre de risco r_f), puxando \u03BC mais forte em dire\u00e7\u00e3o a vis\u00f5es com maior confian\u00e7a. A aplicação por bootstrap leva a influência das visões aos cenários conjuntos factíveis da alocação. Fonte: He & Litterman (1999), Idzorek (2005).",
     blTau:
       "Escalar de incerteza da distribuição a priori \u03C4. Padr\u00e3o 0,025\u20130,05; He & Litterman sugerem \u03C4 \u2248 1/T onde T \u00e9 o tamanho da amostra. \u03C4 maior = menos peso na distribuição a priori de equil\u00edbrio, mais nas vis\u00f5es.",
     blRiskAversion:
@@ -2848,7 +2848,7 @@ export const PT_BR = {
       {
         title: "Vis\u00f5es Black-Litterman",
         description:
-          "Permite codificar vis\u00f5es de investimento e fazer o otimizador respeit\u00e1-las. A distribuição a posteriori bayesiana combina suas vis\u00f5es com a distribuição a priori de equil\u00edbrio \u03C0 = \u03B4\u03A3w_market (otimizado reverso a partir dos pesos de mercado), puxando \u03BC mais forte em dire\u00e7\u00e3o a vis\u00f5es com maior confian\u00e7a (He & Litterman 1999, Idzorek 2005).",
+          "Permite codificar vis\u00f5es de investimento e fazer o otimizador respeit\u00e1-las. A distribuição a posteriori bayesiana combina suas vis\u00f5es com a distribuição a priori de equil\u00edbrio r_f + \u03C0, em que \u03C0 = \u03B4\u03A3w_market é o retorno excedente sobre a taxa livre de risco r_f (otimizado reverso a partir dos pesos de mercado), puxando \u03BC mais forte em dire\u00e7\u00e3o a vis\u00f5es com maior confian\u00e7a (He & Litterman 1999, Idzorek 2005).",
         bullets: [
           "Vis\u00e3o absoluta: \u201cAtivo X render\u00e1 Y%/ano\u201d \u2014 um ticker, retorno esperado, confian\u00e7a",
           "Vis\u00e3o relativa: \u201cA supera B em Y%\u201d \u2014 dois tickers, margem de desempenho superior, confian\u00e7a",

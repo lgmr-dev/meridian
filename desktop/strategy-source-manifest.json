@@ -4,11 +4,11 @@
     "server/features/strategy/backtest.py": "7cb1a18ac0cf894d1d87cd595b962fc5d08cb3c3c153e56327e86d59d7d795ae",
     "server/features/strategy/clustering.py": "eac32ec4a03cf6841d9a77879fce51bfedabb1510c9768c43bac95d3b390c9c5",
     "server/features/strategy/etf_trading_activity.py": "531f349710406a0ef33d39ec39549a52b4057f83ed29465f2296cb8122f9705e",
-    "server/features/strategy/optimizer.py": "d83f5bcefcad0fac749975c1abf59c5c2091a32de67b8637389186a2985fdd65",
+    "server/features/strategy/optimizer.py": "070314bb579ae1e13b22da88e17d690369304dcf3951d0e752eeaf2beeb22af6",
     "server/features/strategy/provenance.py": "8a3708d26aafaad9156e352763989b48596ba26fdfc1e4bb094aac191865ac74",
     "server/features/strategy/returns.py": "085d018ca9d5d813e3b26dadee9a798274963e02cf412eae5b9c2391f5174a1d",
     "server/features/strategy/routes.py": "5a098bf1358b62e02151f1be10ae1ba0546835400e4537d811b2692e45a6ab98",
-    "server/platform/config_store.py": "7f16968091f65b7031387e11031c3a38a9799b2c8ea3a5915ceae473217b3fac",
+    "server/platform/config_store.py": "410bb3da46b5eb838b1b067eb9aafb1bb86bad70379648aee1889e11f7604f68",
     "server/platform/data_source.py": "c9d3f0ae929d2c47c076d97b09e12bbcee622adc1705f8f163de69ef11aa31de",
     "server/platform/http.py": "fd5b5351ae2273c3e3881194b9c68abebfcd4936782a5c0124f25abe7c5b0a30",
     "server/platform/lazy.py": "02d308556a832bac486a651d0b7fa36e01ce2d34192e0b22b689d41b6e0f0ae0",
@@ -33,7 +33,7 @@
     "server/plugins/service.py": "3da6d511e9953f123479c34bf3daf7bd4bff876034d67630d2f7979871c9ce51",
     "server/plugins/table.py": "03edc225d6aaaa840fa5c6b526175247c954b1b00e6382927edce569313e1c6a"
   },
-  "manifest_sha256": "e62cde70cf148058b69ae3912ea524105bab1ff12a574aaa4459bbb0de7c6fc0",
+  "manifest_sha256": "3d76cef09069bfef3e0eb54925207df4ddd38905e24634b5d6b67e18b2b16ddf",
   "schema_version": 1,
   "workflows": {
     "backtest": [

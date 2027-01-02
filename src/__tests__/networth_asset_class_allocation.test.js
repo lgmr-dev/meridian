@@ -265,6 +265,42 @@ describe("Net Worth asset-class allocation helper", () => {
     );
   });
 
+  it("reads a holding without a currency in the account base currency", () => {
+    const data = buildAssetClassBreakdownData({
+      snap: {
+        id: "snap-usd",
+        date: "2026-01-31",
+        fxRates: { "USD/EUR": { rate: 0.5, date: "2026-01-31", requestedDate: "2026-01-31" } },
+        accounts: [
+          {
+            id: "acct-usd",
+            person: "Alex",
+            category: "Broker",
+            name: "Synthetic broker",
+            baseCurrency: "USD",
+            assetClasses: [
+              {
+                id: "cls-stocks",
+                name: "Stocks",
+                holdings: [{ id: "h-1", ticker: "SYN", currentValue: 1000, costBasis: 800 }],
+              },
+            ],
+          },
+        ],
+      },
+      currencies: ["EUR"],
+      baseCurrency: "EUR",
+    });
+    const stocks = classByName(data, "Stocks");
+
+    expect(stocks.total.EUR).toBe(500);
+    expect(stocks.groups[0].categories[0].accounts[0].aggregate).toMatchObject({
+      value: 500,
+      costBasis: 400,
+      pl: 100,
+    });
+  });
+
   it("reconciles owner-weighted class totals plus Unassigned back to each global class total", () => {
     const { allocation } = build();
     for (const row of allocation.globalRawRows) {

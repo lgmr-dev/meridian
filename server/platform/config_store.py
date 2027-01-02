@@ -2,6 +2,7 @@ import errno
 import fcntl
 import json
 import logging
+import math
 import os
 import re as _re
 import time
@@ -82,7 +83,7 @@ def _atomic_write_json(path: Path, payload: dict, *, mode: int = 0o600) -> None:
     try:
         descriptor = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
         with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            json.dump(payload, file, indent=2, ensure_ascii=False)
+            json.dump(payload, file, indent=2, ensure_ascii=False, allow_nan=False)
             file.flush()
             if hasattr(os, "fchmod"):
                 os.fchmod(file.fileno(), mode)
@@ -302,20 +303,52 @@ def _latest_timestamp(a, b):
     return a if _timestamp_value(a) >= _timestamp_value(b) else b
 
 
+def _require_merge_timestamp(value: object, path: str) -> None:
+    if not isinstance(value, str):
+        raise ValueError(f"{path} must be a timestamp string")
+    logical_match = _re.fullmatch(r"nwts:(0|[1-9][0-9]*)", value)
+    if logical_match is not None:
+        return
+    if _re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value) is None:
+        raise ValueError(f"{path} must be a canonical merge timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{path} must be a valid timestamp string") from exc
+    if parsed.isoformat(timespec="milliseconds").replace("+00:00", "Z") != value:
+        raise ValueError(f"{path} must be a canonical merge timestamp")
+
+
+def _require_timestamp_map(value: object, path: str) -> None:
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} must be an object")
+    for key, timestamp in value.items():
+        _require_merge_timestamp(timestamp, f"{path}.{key}")
+
+
 def _merge_timestamp_map(current=None, incoming=None):
     current = current or {}
     incoming = incoming or {}
-    return {key: _latest_timestamp(current.get(key), incoming.get(key)) for key in set(current) | set(incoming)}
+    return {key: _latest_timestamp(current.get(key), incoming.get(key)) for key in {**current, **incoming}}
 
 
 def _config_payloads_equal(left: object, right: object) -> bool:
     return _strip_config_meta(left) == _strip_config_meta(right)
 
 
+def _parse_finite_number(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"{text} is not a finite number")
+    return value
+
+
 def _read_user_config_json(path: Path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        return json.loads(
+            path.read_text(encoding="utf-8"), parse_constant=_parse_finite_number, parse_float=_parse_finite_number
+        )
+    except (OSError, ValueError) as exc:
         raise ConfigStoreError("saved config could not be read as JSON") from exc
 
 

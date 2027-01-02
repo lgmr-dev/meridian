@@ -134,7 +134,7 @@ export function buildAssetClassBreakdownData({
   };
 
   for (const acct of snap.accounts) {
-    const base = acct.baseCurrency || "EUR";
+    const base = acct.baseCurrency || baseCur;
     const person = acct.person;
     const category = acct.category;
     const hasHoldings = (acct?.assetClasses || []).some((cls) =>
@@ -177,20 +177,18 @@ export function buildAssetClassBreakdownData({
         const cat = ensureCategory(identity, person, category);
         const grp = classes[identity].groups.find((g) => g.group === person);
         const acctTotals = {};
-        const aggregate = aggregateHoldings(
-          (cls.holdings || []).filter(isSpecifiedHolding),
-          baseCur,
-          snapFx,
-          { assetClassName: cls.name }
-        );
+        const holdings = (cls.holdings || [])
+          .filter(isSpecifiedHolding)
+          .map((h) => ({ ...h, currency: h.currency || base }));
+        const aggregate = aggregateHoldings(holdings, baseCur, snapFx, {
+          assetClassName: cls.name,
+        });
         ensureCurrencyTotals(acctTotals, currencies);
 
-        for (const h of cls.holdings || []) {
-          if (!isSpecifiedHolding(h)) continue;
-          const hCur = h.currency || base;
+        for (const h of holdings) {
           const val = finiteValue(h.currentValue);
           for (const cur of currencies) {
-            const converted = val === null ? null : fxConvert(val, hCur, cur);
+            const converted = val === null ? null : fxConvert(val, h.currency, cur);
             addCurrencyValue(classes[identity].total, cur, converted);
             addCurrencyValue(grp.groupTotal, cur, converted);
             addCurrencyValue(cat.total, cur, converted);

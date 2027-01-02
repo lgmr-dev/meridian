@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { API } from "../constants";
 import usePersistedState from "../hooks/usePersistedState";
 import { getActiveLocale } from "../i18n";
+import { LOGICAL_TICKS_PER_MILLISECOND, timestampValue } from "../utils/persistedMerge";
 
 export const TAX_TERRITORY = "DE";
 export const TAX_ACTION_OPERATIONS = Object.freeze(["putOverride", "deleteOverride"]);
@@ -131,8 +132,41 @@ function isTerritoryAnalysis(analysis) {
   return isPlainObject(analysis) && analysisTerritory(analysis) === TAX_TERRITORY;
 }
 
-function requestAnalysis(analysis) {
+function requestAnalysis({
+  fileTombstones: _fileTombstones,
+  fileAddedAt: _fileAddedAt,
+  ...analysis
+}) {
   return { ...analysis, territory: TAX_TERRITORY };
+}
+
+function timestampAfter(now, ...earlier) {
+  const times = earlier.map((value) => timestampValue(value) / LOGICAL_TICKS_PER_MILLISECOND);
+  return new Date(Math.max(now, ...times.map((time) => Number(time) + 1))).toISOString();
+}
+
+function keepsFile(analysis, name) {
+  const removed = timestampValue(analysis.fileTombstones?.[name]);
+  return !removed || timestampValue(analysis.fileAddedAt?.[name]) > removed;
+}
+
+function withoutRemovedFiles(analysis) {
+  const next = { ...analysis };
+  for (const list of Object.values(FILE_LISTS)) {
+    if (Array.isArray(next[list])) {
+      next[list] = next[list].filter((name) => keepsFile(analysis, name));
+    }
+  }
+  return next;
+}
+
+function withAddedFile(analysis, name, now) {
+  const added = analysis.fileAddedAt?.[name];
+  const removed = analysis.fileTombstones?.[name];
+  return {
+    ...analysis,
+    fileAddedAt: { ...analysis.fileAddedAt, [name]: timestampAfter(now, added, removed) },
+  };
 }
 
 function territoryAnalyses(config) {
@@ -167,6 +201,52 @@ function flatShapeConfig(stored, candidate, form) {
   return { activeId: candidate.id, analyses: [{ ...defaults, ...copied, ...candidate }] };
 }
 
+function hasFile(analysis, name) {
+  return Object.values(FILE_LISTS).some((list) => listOf(analysis[list]).includes(name));
+}
+
+function filesAwaitingDiscovery(analysis) {
+  return Object.entries(analysis?.fileTombstones || {})
+    .filter(([name, removed]) => analysis.fileAddedAt?.[name] === removed)
+    .map(([name]) => name);
+}
+
+function awaitsDiscovery(config) {
+  return listOf(config?.analyses).some(
+    (analysis) => isTerritoryAnalysis(analysis) && filesAwaitingDiscovery(analysis).length > 0
+  );
+}
+
+function withReplacedFile(analysis, name, now) {
+  const added = analysis.fileAddedAt?.[name];
+  const removed = analysis.fileTombstones?.[name];
+  if (!hasFile(analysis, name) && !added && !removed) return analysis;
+  const replaced = { [name]: timestampAfter(now, added, removed) };
+  return withoutRemovedFiles({
+    ...analysis,
+    fileAddedAt: { ...analysis.fileAddedAt, ...replaced },
+    fileTombstones: { ...analysis.fileTombstones, ...replaced },
+  });
+}
+
+function withReplacedFiles(config, names, now) {
+  const before = listOf(config?.analyses);
+  const analyses = before.map((analysis) =>
+    isTerritoryAnalysis(analysis) && analysis.auto
+      ? names.reduce((next, name) => withReplacedFile(next, name, now), analysis)
+      : analysis
+  );
+  return sameJson(analyses, before) ? config : { ...config, analyses };
+}
+
+function withDiscoveredFiles(analysis) {
+  return filesAwaitingDiscovery(analysis).reduce((next, name) => {
+    const field = hasFile(analysis, name) ? "fileAddedAt" : "fileTombstones";
+    const decidedAt = timestampAfter(0, next[field][name]);
+    return { ...next, [field]: { ...next[field], [name]: decidedAt } };
+  }, analysis);
+}
+
 function applyDiscovery(config, answer, normalizedFields) {
   const analyses = listOf(config.analyses).map((analysis) => {
     if (!isTerritoryAnalysis(analysis)) return analysis;
@@ -186,9 +266,12 @@ function applyDiscovery(config, answer, normalizedFields) {
         if (Object.hasOwn(auto, field)) next[field] = auto[field];
       }
     }
-    return next;
+    return withoutRemovedFiles(withDiscoveredFiles(next));
   });
-  const known = new Set(analyses.map((analysis) => analysis?.id));
+  const known = new Set([
+    ...analyses.map((analysis) => analysis?.id),
+    ...Object.keys(config.analysisTombstones || {}),
+  ]);
   for (const added of listOf(answer.added)) {
     if (!isPlainObject(added) || known.has(added.id)) continue;
     analyses.push({ ...added, territory: TAX_TERRITORY });
@@ -263,12 +346,14 @@ function updateAnalysis(config, id, change) {
   return sameJson(next, config) ? config : next;
 }
 
-function withoutFile(analysis, name) {
-  return {
+function withoutFile(analysis, name, now) {
+  if (!hasFile(analysis, name) && !filesAwaitingDiscovery(analysis).includes(name)) return analysis;
+  const added = analysis.fileAddedAt?.[name];
+  const removed = analysis.fileTombstones?.[name];
+  return withoutRemovedFiles({
     ...analysis,
-    csvFiles: listOf(analysis.csvFiles).filter((file) => file !== name),
-    pwcFiles: listOf(analysis.pwcFiles).filter((file) => file !== name),
-  };
+    fileTombstones: { ...analysis.fileTombstones, [name]: timestampAfter(now, added, removed) },
+  });
 }
 
 function sameIds(received, expected) {
@@ -427,6 +512,8 @@ export default function useTaxTerritory() {
   const activeAnalysis = analyses.find((analysis) => analysis.id === activeId) || null;
   const activeAvailable = isTerritoryAnalysis(activeAnalysis);
   const ready = plugin.status === "ready";
+  const discoveryPending = awaitsDiscovery(config);
+  const computable = ready && initialized && !discoveryPending;
 
   const showPresentations = useCallback((next) => {
     presentationsRef.current = next;
@@ -632,7 +719,9 @@ export default function useTaxTerritory() {
       if (!plan.ids.length) throw new TaxRequestError("no_statements");
       const version = classificationVersionRef.current;
       if (!version) throw new TaxRequestError("classification_unknown");
-      if (!sourcesTrustedRef.current) throw new TaxRequestError("sources_unknown");
+      if (!sourcesTrustedRef.current || awaitsDiscovery(cfgRef.current)) {
+        throw new TaxRequestError("sources_unknown");
+      }
       const fingerprints = listedFingerprintsRef.current;
       const generation = generationRef.current;
       const revision = revisionRef.current;
@@ -799,7 +888,13 @@ export default function useTaxTerritory() {
       setFailure(null);
       await writeSources(async () => {
         const answer = await uploadSources(files);
-        setUploadResults(listOf(answer.results).filter(isPlainObject));
+        const results = listOf(answer.results).filter(isPlainObject);
+        const stored = results
+          .filter((result) => result.status === "stored")
+          .map((result) => result.name);
+        const now = Date.now();
+        setCfg((previous) => withReplacedFiles(previous, stored, now));
+        setUploadResults(results);
       });
       try {
         await refreshSources();
@@ -810,7 +905,7 @@ export default function useTaxTerritory() {
         setBusy(null);
       }
     },
-    [discover, refreshSources, report, writeSources]
+    [discover, refreshSources, report, setCfg, writeSources]
   );
 
   const deleteSource = useCallback(
@@ -820,11 +915,12 @@ export default function useTaxTerritory() {
       await writeSources(async () => {
         const answer = await taxRequest("deleteSource", { name });
         if (answer.done !== true) throw new TaxRequestError("invalid_response");
+        const now = Date.now();
         setCfg((previous) => {
           const next = {
             ...previous,
             analyses: listOf(previous?.analyses).map((analysis) =>
-              isTerritoryAnalysis(analysis) ? withoutFile(analysis, name) : analysis
+              isTerritoryAnalysis(analysis) ? withoutFile(analysis, name, now) : analysis
             ),
           };
           return sameJson(next, previous) ? previous : next;
@@ -868,9 +964,18 @@ export default function useTaxTerritory() {
 
   const deleteAnalysis = useCallback(
     (id) => {
+      const now = Date.now();
       setCfg((previous) => {
         const remaining = listOf(previous?.analyses).filter((analysis) => analysis?.id !== id);
-        const next = { ...previous, analyses: remaining };
+        const removed = previous?.analysisTombstones?.[id];
+        const next = {
+          ...previous,
+          analyses: remaining,
+          analysisTombstones: {
+            ...previous?.analysisTombstones,
+            [id]: timestampAfter(now, removed),
+          },
+        };
         if (previous?.activeId === id) next.activeId = remaining[0]?.id ?? null;
         return next;
       });
@@ -919,18 +1024,22 @@ export default function useTaxTerritory() {
     (source) => {
       const list = FILE_LISTS[source?.kind];
       if (!list) return;
+      const now = Date.now();
       changeMembership((analysis) => {
         const files = listOf(analysis[list]);
         return files.includes(source.name)
           ? analysis
-          : { ...analysis, [list]: [...files, source.name] };
+          : withAddedFile({ ...analysis, [list]: [...files, source.name] }, source.name, now);
       });
     },
     [changeMembership]
   );
 
   const disassociateFile = useCallback(
-    (name) => changeMembership((analysis) => withoutFile(analysis, name)),
+    (name) => {
+      const now = Date.now();
+      changeMembership((analysis) => withoutFile(analysis, name, now));
+    },
     [changeMembership]
   );
 
@@ -995,8 +1104,9 @@ export default function useTaxTerritory() {
       exportResult?.analysisId === activeId && exportResult.year === selectedYear
         ? exportResult
         : null,
-    canCompute: ready && initialized && Boolean(mode && hasStatements(mode.active)),
-    canBatch: ready && initialized && Boolean(mode?.eligibleIds.length),
+    discoveryPending,
+    canCompute: computable && Boolean(mode && hasStatements(mode.active)),
+    canBatch: computable && Boolean(mode?.eligibleIds.length),
     busy,
     failure,
     compute,

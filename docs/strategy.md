@@ -6,7 +6,9 @@ Strategy tab: Backtest, Optimize and Explore. The code is in
 
 ## Market data
 
-- The shared history starts on 1990-01-01.
+- The shared history starts on 1990-01-01. Sharadar prices start at the end of
+  December 1997. A run uses only the months that all its tickers have. To
+  compare the two sources, set the same start year, 1998 or later.
 - A usable price CSV has both `Adj Close`, the official total-return price,
   and `Close`, the official price without dividends. A Yahoo CSV also needs a
   `Dividends` column, also when each month has zero distributions.
@@ -17,6 +19,10 @@ Strategy tab: Backtest, Optimize and Explore. The code is in
 - In each other month, and in each Sharadar month, Backtest bounds the income
   by the precision of the published quotes. Income that the precision cannot
   resolve is zero. Income that is provably negative stops the run.
+- Sharadar puts the value of a spin-off into `Adj Close` only, so Backtest and
+  Optimize count that value as dividend income. Yahoo usually records a
+  spin-off as a split, which changes both columns. The total return is not
+  affected.
 - The current calendar month is incomplete, so Strategy excludes it from the
   price history.
 - A CPI refresh keeps the longest complete monthly prefix of the response. A

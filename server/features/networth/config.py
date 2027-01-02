@@ -110,34 +110,11 @@ def _require_string_map(value: object, path: str) -> None:
         raise ValueError(f"{path} must map strings to strings")
 
 
-def _require_merge_timestamp(value: object, path: str) -> None:
-    if not isinstance(value, str):
-        raise ValueError(f"{path} must be a timestamp string")
-    logical_match = _re.fullmatch(r"nwts:(0|[1-9][0-9]*)", value)
-    if logical_match is not None:
-        return
-    if _re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value) is None:
-        raise ValueError(f"{path} must be a canonical merge timestamp")
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ValueError(f"{path} must be a valid timestamp string") from exc
-    if parsed.isoformat(timespec="milliseconds").replace("+00:00", "Z") != value:
-        raise ValueError(f"{path} must be a canonical merge timestamp")
-
-
-def _require_timestamp_map(value: object, path: str) -> None:
-    if not isinstance(value, dict):
-        raise ValueError(f"{path} must be an object")
-    for key, timestamp in value.items():
-        _require_merge_timestamp(timestamp, f"{path}.{key}")
-
-
 def _require_nested_timestamp_map(value: object, path: str) -> None:
     if not isinstance(value, dict):
         raise ValueError(f"{path} must be an object")
     for key, timestamps in value.items():
-        _require_timestamp_map(timestamps, f"{path}.{key}")
+        config_store._require_timestamp_map(timestamps, f"{path}.{key}")
 
 
 def _require_triple_timestamp_map(value: object, path: str) -> None:
@@ -165,7 +142,7 @@ def _require_holding_location_map(value: object, path: str) -> None:
                     raise ValueError(f"{location_path}.assetClassId must be a string or null")
                 if "assetClassId" not in location:
                     raise ValueError(f"{location_path}.assetClassId is required")
-                _require_merge_timestamp(location.get("timestamp"), f"{location_path}.timestamp")
+                config_store._require_merge_timestamp(location.get("timestamp"), f"{location_path}.timestamp")
 
 
 def _require_networth_merge_meta(value: object, path: str) -> None:
@@ -173,7 +150,7 @@ def _require_networth_merge_meta(value: object, path: str) -> None:
         raise ValueError(f"{path} must be an object")
     for field in ("topLevel", "snapshots", "entityTombstones", "collectionOrders"):
         if field in value:
-            _require_timestamp_map(value[field], f"{path}.{field}")
+            config_store._require_timestamp_map(value[field], f"{path}.{field}")
     for field in ("snapshotFields", "groupTagWeights", "entityFields"):
         if field in value:
             _require_nested_timestamp_map(value[field], f"{path}.{field}")
@@ -706,7 +683,7 @@ def _validate_networth_config(value: object) -> None:
         if field in value:
             _require_weight_map(value[field], f"networth.{field}")
     if "snapshotTombstones" in value:
-        _require_timestamp_map(value["snapshotTombstones"], "networth.snapshotTombstones")
+        config_store._require_timestamp_map(value["snapshotTombstones"], "networth.snapshotTombstones")
     if "_mergeMeta" in value:
         _require_networth_merge_meta(value["_mergeMeta"], "networth._mergeMeta")
 
@@ -724,7 +701,7 @@ def _validate_networth_config(value: object) -> None:
         for field in ("id", "date", "label"):
             _require_optional_string(snapshot.get(field), f"{prefix}.{field}")
         if "last_modified_at" in snapshot:
-            _require_merge_timestamp(snapshot["last_modified_at"], f"{prefix}.last_modified_at")
+            config_store._require_merge_timestamp(snapshot["last_modified_at"], f"{prefix}.last_modified_at")
         snapshot_day = _networth_snapshot_day(snapshot)
         if (snapshot.get("date") or snapshot.get("label")) and snapshot_day is None:
             raise ValueError(f"{prefix} has an invalid date")

@@ -2548,6 +2548,7 @@ class TestPortfolioOptimizerRun:
         full_covariance = np.cov(returns, rowvar=False) * 12.0
         _mu_bl, full_bl_covariance = _apply_black_litterman(
             cov_annual=full_covariance,
+            risk_free_rate=cfg.risk_free_rate,
             views=views,
             tickers=tickers,
             delta=cfg.bl_risk_aversion,
@@ -2556,6 +2557,33 @@ class TestPortfolioOptimizerRun:
         _weights, expected_order = _hrp_weights(full_bl_covariance)
 
         assert result["cluster_order"] == expected_order.astype(int).tolist()
+
+    def test_equal_shift_of_the_rate_and_an_absolute_view_keeps_the_black_litterman_weights(self, tmp_path):
+        tickers = ["A", "B", "C"]
+        returns = np.random.default_rng(20261116).normal(0.006, [0.030, 0.032, 0.034], size=(144, 3))
+        _write_price_csvs(tmp_path, tickers, returns)
+
+        def optimal_weights(rate, view_return):
+            cfg = OptimizerConfig(
+                tickers=tickers,
+                objective="sharpe",
+                n_bootstrap=20,
+                block_min=6,
+                block_max=12,
+                random_seed=7,
+                risk_free_rate=rate,
+                projection_years=0,
+                compare_spy=False,
+                compare_equal=False,
+                bl_views=[BLView(assets=[("A", 1.0)], q=view_return, confidence=0.3)],
+            )
+            result = _run_optimizer(PortfolioOptimizer(str(tmp_path)), cfg)
+            return [result["optimal_weights"][ticker]["weight"] for ticker in tickers]
+
+        low_rate = optimal_weights(0.02, 0.05)
+
+        assert min(low_rate) > 0.2
+        np.testing.assert_allclose(optimal_weights(0.05, 0.08), low_rate, atol=1e-4)
 
     @pytest.mark.parametrize("leverage_enabled", [False, True])
     def test_michaud_joint_uncertainty_preserves_multiasset_exact_group(self, temp_data_dir, leverage_enabled):
@@ -4298,6 +4326,7 @@ class TestBlackLitterman:
     def test_no_views_returns_implied_prior(self, three_asset_cov):
         cov, tickers = three_asset_cov
         mu_bl, sigma_bl = _apply_black_litterman(
+            risk_free_rate=0.04,
             cov_annual=cov,
             views=[],
             tickers=tickers,
@@ -4306,8 +4335,8 @@ class TestBlackLitterman:
             w_market=None,
         )
         w_eq = np.ones(3) / 3
-        expected_pi = 2.5 * cov @ w_eq
-        np.testing.assert_allclose(mu_bl, expected_pi, rtol=1e-9)
+        expected_prior = 0.04 + 2.5 * cov @ w_eq
+        np.testing.assert_allclose(mu_bl, expected_prior, rtol=1e-9)
         np.testing.assert_allclose(sigma_bl, cov, rtol=1e-9)
 
     def test_high_confidence_pulls_toward_view(self, three_asset_cov):
@@ -4315,6 +4344,7 @@ class TestBlackLitterman:
         view_q = 0.20
         view = BLView(assets=[("A", 1.0)], q=view_q, confidence=0.99)
         mu_bl, _ = _apply_black_litterman(
+            risk_free_rate=0.0,
             cov_annual=cov,
             views=[view],
             tickers=tickers,
@@ -4334,6 +4364,7 @@ class TestBlackLitterman:
         cov, tickers = three_asset_cov
         view = BLView(assets=[("A", 1.0)], q=0.20, confidence=0.01)
         mu_bl, _ = _apply_black_litterman(
+            risk_free_rate=0.0,
             cov_annual=cov,
             views=[view],
             tickers=tickers,
@@ -4351,6 +4382,7 @@ class TestBlackLitterman:
             confidence=0.95,
         )
         mu_bl, _ = _apply_black_litterman(
+            risk_free_rate=0.0,
             cov_annual=cov,
             views=[view],
             tickers=tickers,
@@ -4372,6 +4404,7 @@ class TestBlackLitterman:
         view = BLView(assets=[("XYZ", 1.0)], q=0.10, confidence=0.5)
         with pytest.raises(ValueError, match="unknown ticker"):
             _apply_black_litterman(
+                risk_free_rate=0.0,
                 cov_annual=cov,
                 views=[view],
                 tickers=tickers,
@@ -4384,6 +4417,7 @@ class TestBlackLitterman:
         view = BLView(assets=[("A", 1.0), ("XYZ", -1.0)], q=0.10, confidence=0.95)
         with pytest.raises(ValueError, match="unknown ticker"):
             _apply_black_litterman(
+                risk_free_rate=0.0,
                 cov_annual=cov,
                 views=[view],
                 tickers=tickers,
@@ -4394,6 +4428,7 @@ class TestBlackLitterman:
         cov, tickers = three_asset_cov
         view = BLView(assets=[("A", 1.0)], q=0.10, confidence=0.5)
         _, sigma_bl = _apply_black_litterman(
+            risk_free_rate=0.0,
             cov_annual=cov,
             views=[view],
             tickers=tickers,
@@ -4407,6 +4442,7 @@ class TestBlackLitterman:
         cov = np.eye(2) * 0.04
         with pytest.raises(ValueError, match="shape"):
             _apply_black_litterman(
+                risk_free_rate=0.0,
                 cov_annual=cov,
                 views=[],
                 tickers=["A", "B", "C"],
@@ -4416,6 +4452,7 @@ class TestBlackLitterman:
         cov, tickers = three_asset_cov
         w = np.array([0.5, 0.5, 0.0])
         mu_bl, _ = _apply_black_litterman(
+            risk_free_rate=0.0,
             cov_annual=cov,
             views=[],
             tickers=tickers,
@@ -4430,6 +4467,7 @@ class TestBlackLitterman:
         cov, tickers = three_asset_cov
         view = BLView(assets=[("A", 1.0)], q=0.10, confidence=0.0)
         mu_bl, sigma_bl = _apply_black_litterman(
+            risk_free_rate=0.0,
             cov_annual=cov,
             views=[view],
             tickers=tickers,
@@ -4450,6 +4488,7 @@ class TestBlackLitterman:
         view = BLView(assets=[("A", 1.0)], q=0.20, confidence=0.9)
         with pytest.raises(ValueError, match="ill-conditioned"):
             _apply_black_litterman(
+                risk_free_rate=0.0,
                 cov_annual=cov,
                 views=[view],
                 tickers=tickers,

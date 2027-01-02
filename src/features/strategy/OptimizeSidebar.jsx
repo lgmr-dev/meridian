@@ -204,6 +204,22 @@ function TickerRow({
 }
 
 function GroupRow({ group, index, onUpdate, onRemove, maxConstraintPercent }) {
+  const [edit, setEdit] = useState(null);
+  const nameDraft = edit?.storedName === group.name ? edit.draft : null;
+  const cancelledRef = useRef(false);
+  const commitName = () => {
+    if (!cancelledRef.current && nameDraft?.trim() && nameDraft !== group.name) {
+      onUpdate("name", nameDraft);
+    }
+    cancelledRef.current = false;
+    setEdit(null);
+  };
+  const handleNameKeyDown = (event) => {
+    if (event.nativeEvent.isComposing || !["Enter", "Escape"].includes(event.key)) return;
+    cancelledRef.current = event.key === "Escape";
+    event.currentTarget.blur();
+  };
+
   return (
     <div
       style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", marginBottom: 8 }}
@@ -218,9 +234,11 @@ function GroupRow({ group, index, onUpdate, onRemove, maxConstraintPercent }) {
       >
         <input
           type="text"
-          value={group.name}
+          value={nameDraft ?? group.name}
           placeholder={T.common.group}
-          onChange={(e) => onUpdate("name", e.target.value)}
+          onChange={(e) => setEdit({ storedName: group.name, draft: e.target.value })}
+          onKeyDown={handleNameKeyDown}
+          onBlur={commitName}
           style={{
             flex: 1,
             minWidth: 0,

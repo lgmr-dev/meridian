@@ -79,6 +79,8 @@ _user_configs_router = APIRouter(route_class=_BoundedUserConfigsRoute)
 def _validate_persisted_config(key: str, value: object) -> None:
     if key == "meridian:networth":
         networth_config._validate_networth_config(config_store._strip_config_meta(value))
+    if key == "meridian:tax":
+        tax_config._validate_tax_config(value)
 
 
 _STRATEGY_CONFIG_KEYS = {"meridian:backtest", "meridian:optimize"}
@@ -146,13 +148,7 @@ def get_user_configs():
                                 if key == budget_config._BUDGET_PREVIEW_KEY
                                 else config_store._read_user_config_json(f)
                             )
-                            if key in budget_config._BUDGET_KEYS:
-                                value = _prepare_user_config(key, value, stored=True)
-                            _validate_persisted_config(key, value)
-                            if key == "meridian:networth":
-                                value = networth_config._migrate_networth_config(value)
-                            _validate_persisted_config(key, value)
-                            result[key] = value
+                            result[key] = _prepare_user_config(key, value, stored=True)
                         except (ConfigStoreError, ValueError, TypeError, budget_preview.BudgetPreviewError) as exc:
                             issues[key] = config_store._config_error_detail(key)
                             errors[key] = {
@@ -194,6 +190,8 @@ def _prepare_user_config(key, value, *, stored=False):
     _validate_persisted_config(key, value)
     if key == "meridian:networth":
         value = networth_config._migrate_networth_config(value)
+    if key == "meridian:tax":
+        value = tax_config._apply_tax_removals(value)
     _validate_persisted_config(key, value)
     if key == "meridian:networth" and not stored:
         networth_config._validate_networth_write_config(value)

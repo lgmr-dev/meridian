@@ -89,6 +89,26 @@ expire sooner.
 - After a market closes, Yahoo can return a last row without a close. Meridian
   then uses the close before it. The result records the date of that close. A
   gap in an earlier row fails.
+- An annual report is current through 17 months after its fiscal period end: 12
+  months to the next period end, 4 months to file and 1 month of grace. A
+  period that ends on the last day of a month expires on the last day of a
+  month. Meridian checks the age when it reads the statements, so a 24-hour
+  result can show an expired report for at most one day.
+- The 4 months are the longest deadline of these rules:
+  [SEC Form 10-K](https://www.sec.gov/files/form10-k.pdf) (60, 75 or 90 days),
+  [SEC Form 20-F](https://www.sec.gov/files/form20-f.pdf) (4 months),
+  [Directive 2004/109/EC, article 4](https://eur-lex.europa.eu/eli/dir/2004/109/oj)
+  (4 months) and
+  [CVM Resolution 80, article 30](https://conteudo.cvm.gov.br/legislacao/resolucoes/resol080.html)
+  (3 months, or 4 for a foreign issuer).
+  [AIM rule 19](https://docs.londonstockexchange.com/sites/default/files/documents/aim-rules-for-companies.pdf)
+  allows 6 months, so the annual data of an AIM company can be unavailable for
+  up to one month of a year.
+- When the newest SF1 period is too old, the Sharadar row is an error. When the
+  newest Yahoo period is too old, that statement is unavailable. A Yahoo REIT
+  or FII keeps its price and its DDM on cash dividends.
+- The annual data of one Sharadar row comes from one SF1 snapshot. Two
+  snapshots make the row an error.
 - Raw Sharadar prices allow at most 5 minutes of future clock skew.
 - Unordered or duplicate observations fail. They are not sorted.
 - The market-data `fetched_at` and the Valuation `source_fetched_at` are the
@@ -168,6 +188,9 @@ financials.
   years to be consecutive. PEG comes only from that EPS comparison, never from
   a provider PEG.
 - Sharadar mode does not copy provider P/E or PEG values.
+- A row that uses Sharadar has no market capitalization and no FCF yield. The
+  plug-in calculates the market capitalization from the price at the fiscal
+  period end, which is not a current price.
 
 ### Analysis periods
 

@@ -15,7 +15,7 @@ from server.features.stock_selection.stock_screening import (
     compute_quality_metrics,
 )
 from server.features.stock_selection.valuation import calculate_fcfe, calculate_roic
-from tests.market_fixture import MarketFixture
+from tests.market_fixture import MarketFixture, fiscal_year_end
 
 _DEFAULT_META = {
     "name": "Test Co",
@@ -67,9 +67,9 @@ class TestFScoreNonFinancialFromSharadar:
     def test_zero_score_adversarial(self, tmp_path):
         rows = [
             {
-                "reportperiod": "2024-12-31",
-                "calendardate": "2024-12-31",
-                "datekey": "2024-12-31",
+                "reportperiod": fiscal_year_end(),
+                "calendardate": fiscal_year_end(),
+                "datekey": fiscal_year_end(),
                 "revenue": 800_000_000,
                 "netinc": -50_000_000,
                 "netinccmn": -50_000_000,
@@ -104,9 +104,9 @@ class TestFScoreNonFinancialFromSharadar:
                 "price": 50.0,
             },
             {
-                "reportperiod": "2023-12-31",
-                "calendardate": "2023-12-31",
-                "datekey": "2023-12-31",
+                "reportperiod": fiscal_year_end(1),
+                "calendardate": fiscal_year_end(1),
+                "datekey": fiscal_year_end(1),
                 "revenue": 1_000_000_000,
                 "netinc": -20_000_000,
                 "netinccmn": -20_000_000,
@@ -170,9 +170,9 @@ class TestFScoreNonFinancialFromSharadar:
     def test_partial_score_profitability_only(self, tmp_path):
         rows = [
             {
-                "reportperiod": "2024-12-31",
-                "calendardate": "2024-12-31",
-                "datekey": "2024-12-31",
+                "reportperiod": fiscal_year_end(),
+                "calendardate": fiscal_year_end(),
+                "datekey": fiscal_year_end(),
                 "revenue": 500_000_000,
                 "netinc": 60_000_000,
                 "netinccmn": 60_000_000,
@@ -207,9 +207,9 @@ class TestFScoreNonFinancialFromSharadar:
                 "price": 40.0,
             },
             {
-                "reportperiod": "2023-12-31",
-                "calendardate": "2023-12-31",
-                "datekey": "2023-12-31",
+                "reportperiod": fiscal_year_end(1),
+                "calendardate": fiscal_year_end(1),
+                "datekey": fiscal_year_end(1),
                 "revenue": 600_000_000,
                 "netinc": 40_000_000,
                 "netinccmn": 40_000_000,
@@ -284,9 +284,9 @@ class TestFScoreNonFinancialFromSharadar:
     def test_single_year_no_deltas(self, tmp_path):
         single_row = [
             {
-                "reportperiod": "2024-12-31",
-                "calendardate": "2024-12-31",
-                "datekey": "2024-12-31",
+                "reportperiod": fiscal_year_end(),
+                "calendardate": fiscal_year_end(),
+                "datekey": fiscal_year_end(),
                 "revenue": 1_200_000_000,
                 "netinc": 120_000_000,
                 "netinccmn": 120_000_000,
@@ -345,9 +345,9 @@ class TestFScoreFinancialFromSharadar:
     def test_financial_missing_balance_sheet(self, tmp_path):
         minimal_rows = [
             {
-                "reportperiod": "2024-12-31",
-                "calendardate": "2024-12-31",
-                "datekey": "2024-12-31",
+                "reportperiod": fiscal_year_end(),
+                "calendardate": fiscal_year_end(),
+                "datekey": fiscal_year_end(),
                 "revenue": 500_000_000,
                 "netinccmn": 50_000_000,
                 "epsdil": 1.9,
@@ -421,9 +421,9 @@ class TestQualityMetricsFromSharadar:
         rows = list(sharadar_sf1_rows)
         rows.append(
             {
-                "reportperiod": "2021-12-31",
-                "calendardate": "2021-12-31",
-                "datekey": "2021-12-31",
+                "reportperiod": fiscal_year_end(3),
+                "calendardate": fiscal_year_end(3),
+                "datekey": fiscal_year_end(3),
                 "revenue": 900_000_000,
                 "netinc": 90_000_000,
                 "netinccmn": 90_000_000,

@@ -54,7 +54,7 @@ from server.stock_selection_contract import (
     published_valuation_cost_of_equity,
     yfinance_provider_ticker,
 )
-from tests.market_fixture import FII_BINDING, fund_answer, fund_fixture
+from tests.market_fixture import FII_BINDING, fiscal_year_end, fund_answer, fund_fixture
 
 
 def test_published_positive_ratio_uses_the_cross_runtime_half_up_rule():
@@ -107,7 +107,7 @@ def _make_income_stmt(
     ni_common: list[float] | None = None,
 ) -> pd.DataFrame:
     n = len(ni)
-    dates = pd.date_range(end="2024-12-31", periods=n, freq="YE")[::-1]
+    dates = pd.date_range(end=fiscal_year_end(), periods=n, freq="YE")[::-1]
     data = {
         "Net Income": ni,
         "Total Revenue": revenue,
@@ -146,7 +146,7 @@ def _make_balance_sheet(
     short_term_investments: list[float] | None = None,
 ) -> pd.DataFrame:
     n = len(total_assets)
-    dates = pd.date_range(end="2024-12-31", periods=n, freq="YE")[::-1]
+    dates = pd.date_range(end=fiscal_year_end(), periods=n, freq="YE")[::-1]
     data = {
         "Total Assets": total_assets,
         "Total Debt": total_debt,
@@ -170,7 +170,7 @@ def _make_cashflow(
     depreciation: list[float] | None = None,
 ) -> pd.DataFrame:
     n = len(operating_cf)
-    dates = pd.date_range(end="2024-12-31", periods=n, freq="YE")[::-1]
+    dates = pd.date_range(end=fiscal_year_end(), periods=n, freq="YE")[::-1]
     data = {"Operating Cash Flow": operating_cf}
     if free_cf is not None:
         data["Free Cash Flow"] = free_cf
@@ -868,7 +868,7 @@ class TestNonFinancialFScore:
             short_term_investments=[50, 30],
         )
         cf = _make_cashflow(operating_cf=[200, 150])
-        bs.columns = pd.to_datetime(["2023-12-31", "2022-12-31"])
+        bs.columns = pd.to_datetime([fiscal_year_end(1), fiscal_year_end(2)])
 
         with pytest.raises(ScreeningDataUnavailable, match="misaligned fiscal periods"):
             compute_fscore_nonfinancial(_make_mock_ticker(inc, bs, cf), {})
@@ -3115,7 +3115,7 @@ class TestFScoreSMA:
             gross_profit=[400, 350, 300],
             basic_eps=[6.0, 5.0, 4.0],
         )
-        inc.columns = pd.to_datetime(["2024-12-31", "2022-12-31", "2021-12-31"])
+        inc.columns = pd.to_datetime([fiscal_year_end(), fiscal_year_end(2), fiscal_year_end(3)])
         mock = MagicMock()
         mock.financials = inc
 

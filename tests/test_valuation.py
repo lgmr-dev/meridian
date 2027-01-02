@@ -10,9 +10,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from server.features.stock_selection import financial_periods
 from server.features.stock_selection.financial_periods import (
     FinancialPeriodError,
     aligned_annual_prefix_length,
+    annual_report_is_current,
     require_aligned_annual_periods,
     statement_periods,
 )
@@ -67,6 +69,7 @@ from server.stock_selection_contract import (
     _query_start_matches,
     published_finite_value,
 )
+from tests.market_fixture import fiscal_year_end
 
 
 class TestAssetTypeDetection:
@@ -2369,7 +2372,7 @@ def _make_mock_stock_ticker():
     )
     t.history.return_value = hist
 
-    dates = pd.to_datetime(["2024-12-31", "2023-12-31", "2022-12-31"])
+    dates = pd.to_datetime([fiscal_year_end(), fiscal_year_end(1), fiscal_year_end(2)])
 
     t.financials = pd.DataFrame(
         {
@@ -3723,6 +3726,56 @@ def test_ddm_routes_preserve_published_dividend_precision_used_by_model(route):
     assert result.error is None
     assert result.annual_dividend == 0.004
     assert result.fair_value is not None
+
+
+class TestYahooAnnualReportAge:
+    def _value(self, ticker, newest_report):
+        for frame in (ticker.financials, ticker.balance_sheet, ticker.cashflow):
+            frame.columns = pd.to_datetime([fiscal_year_end(newest_report + age) for age in range(3)])
+        ticker.get_dividends.return_value = ticker.dividends
+        market = MarketData(us_risk_free_rate=0.043, us_erp=0.055, fetched_at=datetime.now(UTC).isoformat())
+        with (
+            patch("yfinance.Ticker", return_value=ticker),
+            patch("server.features.stock_selection.valuation.fetch_market_data", return_value=market),
+        ):
+            return ValuationEngine().run(ValuationConfig(tickers=["TEST"]))["results"][0]
+
+    @pytest.mark.parametrize(("newest_report", "valued"), [(0, True), (4, False)], ids=["current", "old"])
+    def test_a_stock_needs_a_current_annual_report(self, newest_report, valued):
+        row = self._value(_make_mock_stock_ticker(), newest_report)
+
+        assert (row["error"] is None, row["fair_value"] is not None) == (valued, valued)
+
+    def test_a_reit_keeps_its_cash_dividend_model_and_loses_its_statement_diagnostics(self):
+        row = self._value(_make_mock_reit_ticker(), 4)
+
+        assert row["error"] is None
+        assert row["price"] == 54.0
+        assert row["fair_value"] > 0
+        assert (row["earnings_plus_da_per_share"], row["p_earnings_plus_da"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("period_end", "last_current_day"),
+    [
+        ("2024-12-31", date(2026, 5, 31)),
+        ("2024-02-29", date(2025, 7, 31)),
+        ("2024-09-28", date(2026, 2, 28)),
+        ("2024-06-15", date(2025, 11, 15)),
+    ],
+)
+def test_an_annual_report_is_current_through_the_seventeenth_month(monkeypatch, period_end, last_current_day):
+    def is_current_on(day):
+        class FixedClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(day.year, day.month, day.day, 23, 59, tzinfo=tz)
+
+        monkeypatch.setattr(financial_periods, "datetime", FixedClock)
+        return annual_report_is_current(pd.Timestamp(period_end))
+
+    assert is_current_on(last_current_day)
+    assert not is_current_on(last_current_day + timedelta(days=1))
 
 
 class TestValueREITIntegration:

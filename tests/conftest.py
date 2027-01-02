@@ -22,7 +22,7 @@ from server.features.retirement.realestate import (
     TaxOnSale,
 )
 from server.platform.market_data.downloads import _write_ticker_manifest
-from tests.market_fixture import MarketFixture, fund_meta, stock_meta
+from tests.market_fixture import MarketFixture, fiscal_year_end, fund_meta, stock_meta
 
 
 @pytest.fixture(autouse=True)
@@ -40,9 +40,9 @@ def _clear_shared_yahoo_observations():
 def _make_sf1_rows():
     return [
         {
-            "reportperiod": "2024-12-31",
-            "calendardate": "2024-12-31",
-            "datekey": "2024-12-31",
+            "reportperiod": fiscal_year_end(),
+            "calendardate": fiscal_year_end(),
+            "datekey": fiscal_year_end(),
             "revenue": 1_200_000_000,
             "netinc": 120_000_000,
             "netinccmn": 120_000_000,
@@ -77,9 +77,9 @@ def _make_sf1_rows():
             "price": 120.0,
         },
         {
-            "reportperiod": "2023-12-31",
-            "calendardate": "2023-12-31",
-            "datekey": "2023-12-31",
+            "reportperiod": fiscal_year_end(1),
+            "calendardate": fiscal_year_end(1),
+            "datekey": fiscal_year_end(1),
             "revenue": 1_100_000_000,
             "netinc": 110_000_000,
             "netinccmn": 110_000_000,
@@ -114,9 +114,9 @@ def _make_sf1_rows():
             "price": 110.0,
         },
         {
-            "reportperiod": "2022-12-31",
-            "calendardate": "2022-12-31",
-            "datekey": "2022-12-31",
+            "reportperiod": fiscal_year_end(2),
+            "calendardate": fiscal_year_end(2),
+            "datekey": fiscal_year_end(2),
             "revenue": 1_000_000_000,
             "netinc": 100_000_000,
             "netinccmn": 100_000_000,

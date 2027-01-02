@@ -84,6 +84,7 @@ _INFO_TEXT_FIELDS = (
 )
 _INFO_DECIMAL_FIELDS = ("marketCap", "beta")
 _INFO_FIELDS = frozenset({*_INFO_TEXT_FIELDS, *_INFO_DECIMAL_FIELDS, "is_etf", "sharesOutstanding"})
+_SF1_INFO_FIELDS = frozenset({"marketCap", "sharesOutstanding"})
 _PROVENANCE_KEYS = frozenset({"provider_plugin", "source", "identity", "source_fetched_at", "retrieved_at", "sha256"})
 _OBSERVATION_KEYS = frozenset({"source", "identity", "source_fetched_at", "sha256"})
 _IDENTITY_HEAD = ("provider", "table", "ticker")
@@ -178,6 +179,10 @@ def _observation(operation: str, raw: object, tickers: set[str]) -> tuple[str, d
     ordered.update({key: identity[key] for key in sorted(identity) if key not in ordered})
     key = json.dumps(ordered, sort_keys=True, separators=(",", ":"))
     return key, {"source": source, "identity": ordered, "source_fetched_at": fetched_text, "sha256": digest}
+
+
+def _sharadar_ticker(ticker: str) -> str:
+    return ticker.upper().removesuffix(".SA")
 
 
 def _sharadar_relation(observation: dict) -> tuple[str, str] | None:
@@ -391,6 +396,13 @@ class RemoteMarketDataProvider:
                 info[name] = _number("info", value)
             elif name != "is_etf" or not isinstance(value, bool):
                 raise _invalid("info", f"the info field {name} has the wrong type")
+        if (
+            self.provider_id == "sharadar"
+            and not info.keys().isdisjoint(_SF1_INFO_FIELDS)
+            and ("SF1", _sharadar_ticker(ticker))
+            not in {_sharadar_relation(observation) for observation in observations.values()}
+        ):
+            raise _invalid("info", "Sharadar share data without its SF1 observation")
         self._publish(observations)
         return info
 
@@ -413,7 +425,7 @@ class RemoteMarketDataProvider:
         if (
             (valid or name is not None)
             and self.provider_id == "sharadar"
-            and ("TICKERS", ticker.upper().removesuffix(".SA"))
+            and ("TICKERS", _sharadar_ticker(ticker))
             not in {_sharadar_relation(observation) for observation in observations.values()}
         ):
             raise _invalid("validate", "a known Sharadar ticker without its TICKERS observation")

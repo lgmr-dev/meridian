@@ -5,7 +5,10 @@ import { DEFAULT_NETWORTH_CFG } from "../constants";
 import BudgetSidebar from "../features/budget/BudgetSidebar";
 import { ConfigSyncProvider, useConfigSync } from "../hooks/useConfigSync";
 import usePersistedState from "../hooks/usePersistedState";
-import { requiredFxPairsForSnapshot } from "../features/networth/useNetWorthConfig";
+import {
+  migrateNetWorthConfig,
+  requiredFxPairsForSnapshot,
+} from "../features/networth/useNetWorthConfig";
 import { installLocalStorage } from "./helpers/installLocalStorage";
 
 const OLD_NAMESPACE = `dir:v1:${"a".repeat(64)}`;
@@ -16,12 +19,19 @@ function NetWorthValue() {
   return <div>Snapshots {value.snapshots.length}</div>;
 }
 
-function Harness() {
+function MigratingNetWorthValue() {
+  const [value] = usePersistedState("meridian:networth", DEFAULT_NETWORTH_CFG, {
+    migrateParsedValue: migrateNetWorthConfig,
+  });
+  return <div>Snapshots {value.snapshots.length}</div>;
+}
+
+function Harness({ View = NetWorthValue }) {
   const { syncReady, syncStatus, pendingConflictKeys, keepPendingChanges, useSavedConfigs } =
     useConfigSync();
   return syncReady ? (
     <>
-      <NetWorthValue />
+      <View />
       <div>Status {syncStatus}</div>
       <div>Conflicts {pendingConflictKeys.length}</div>
       <button type="button" onClick={keepPendingChanges}>
@@ -308,6 +318,66 @@ describe("Net Worth round-thirty-four material regressions", () => {
     await waitFor(() => expect(screen.getByText("Snapshots 2")).toBeVisible());
     expect(screen.getByText("Conflicts 0")).toBeVisible();
     expect(posts).toEqual([]);
+  });
+
+  it("installs the saved copy when Use saved is chosen before the view subscribes", async () => {
+    const savedNetWorth = {
+      ...storedNetWorth(),
+      snapshots: [
+        ...storedNetWorth().snapshots,
+        { id: "saved-second", date: "2026-02-28", accounts: [], cashflows: [] },
+      ],
+    };
+    localStorage.setItem("meridian:networth", JSON.stringify(storedNetWorth()));
+    const posts = installConfigFetch({ "meridian:networth": savedNetWorth });
+    const clickOnFirstPaint = new window.MutationObserver(() => {
+      const useSaved = screen.queryByRole("button", { name: "Use saved" });
+      if (!useSaved) return;
+      clickOnFirstPaint.disconnect();
+      useSaved.click();
+    });
+    clickOnFirstPaint.observe(document.body, { childList: true, subtree: true });
+
+    render(
+      <ConfigSyncProvider>
+        <Harness />
+      </ConfigSyncProvider>
+    );
+
+    await waitFor(() => expect(screen.getByText("Conflicts 0")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Snapshots 2")).toBeVisible());
+    expect(posts).toEqual([]);
+  });
+
+  it("keeps the saved copy selectable after the view migrates the conflicting local copy", async () => {
+    const legacyNetWorth = storedNetWorth();
+    delete legacyNetWorth.schemaVersion;
+    const savedNetWorth = {
+      ...legacyNetWorth,
+      snapshots: [
+        ...legacyNetWorth.snapshots,
+        { id: "saved-second", date: "2026-02-28", accounts: [], cashflows: [] },
+      ],
+    };
+    localStorage.setItem("meridian:networth", JSON.stringify(legacyNetWorth));
+    const posts = installConfigFetch({ "meridian:networth": savedNetWorth });
+    const page = (
+      <ConfigSyncProvider>
+        <Harness View={MigratingNetWorthValue} />
+      </ConfigSyncProvider>
+    );
+
+    const firstVisit = render(page);
+    await waitFor(() => expect(screen.getByText("Conflicts 1")).toBeVisible());
+    firstVisit.unmount();
+    render(page);
+
+    await waitFor(() => expect(screen.getByText("Conflicts 1")).toBeVisible());
+    expect(screen.getByText("Snapshots 1")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Use saved" }));
+    await waitFor(() => expect(screen.getByText("Snapshots 2")).toBeVisible());
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].configs["meridian:networth"].snapshots).toHaveLength(2);
   });
 
   it("binds semantically equal unbound and saved copies without a conflict", async () => {

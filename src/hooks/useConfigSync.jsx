@@ -1320,7 +1320,8 @@ export function ConfigSyncProvider({ children }) {
           setSyncStatus("conflict");
           return deliveryMeta;
         }
-        if (hydrationReadyKeysRef.current.has(key)) pendingTrustedKeysRef.current.add(key);
+        if (hydrationReadyKeysRef.current.has(key) && !pendingConflictKeysRef.current.includes(key))
+          pendingTrustedKeysRef.current.add(key);
         else pendingTrustedKeysRef.current.delete(key);
         if (
           !writePendingSync(
@@ -2014,6 +2015,11 @@ export function ConfigSyncProvider({ children }) {
         delete pendingVersionsRef.current[key];
         pendingTrustedKeysRef.current.delete(key);
         dispatchLocalStorageReplacement(key, remote?.exists ? remote.value : null, { force: true });
+        if (
+          hydrationReadyKeysRef.current.has(key) &&
+          Object.prototype.hasOwnProperty.call(pendingRef.current, key)
+        )
+          pendingTrustedKeysRef.current.add(key);
       }
       if (
         !writePendingSync(

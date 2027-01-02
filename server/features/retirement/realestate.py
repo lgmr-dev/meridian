@@ -528,7 +528,7 @@ class RealEstateEngine:
         return tax + remaining * 0.225
 
     def _sale_tax(self, cfg: RealEstateConfig, property_value: float, purchase_price: float, month: int) -> dict:
-        """Calendar year 2025: § 23 EStG, BMF EStH 2025 Anhang 26, Lei 13.259/2016, Lei 9.250/1995 art. 23, Lei 11.196/2005 art. 39, Receita Federal IRPF 2026."""
+        """Calendar year 2025: § 23 EStG, BMF EStH 2025 Anhang 26, Lei 13.259/2016, Lei 9.250/1995 art. 23, Lei 11.196/2005 art. 39 and art. 40 § 1 II, Receita Federal IRPF 2026."""
         _validate_currency_context(cfg)
         policy = cfg.tax_on_sale
         if policy.tax_year != 2025:
@@ -588,11 +588,12 @@ class RealEstateEngine:
                 raise ValueError("Brazilian property-sale policy does not use a holding-period exemption")
             if policy.capital_gains_pct != 0:
                 raise ValueError("Brazilian property-sale tax uses statutory progressive brackets, not a flat rate")
-            source = "Lei 13.259/2016; Lei 9.250/1995 art. 23; Lei 11.196/2005 art. 39; Receita Federal IRPF 2026"
+            source = "Lei 13.259/2016; Lei 9.250/1995 art. 23; Lei 11.196/2005 art. 39 and art. 40; Receita Federal IRPF 2026"
             brl_to_analysis_rate = cfg.brl_to_analysis_rate
             if brl_to_analysis_rate is None:
                 raise ValueError("Brazilian analysis requires brl_to_analysis_rate")
-            taxable_gain = max(net_proceeds - acquisition_basis, 0.0)
+            calendar_months_held = month + 1
+            taxable_gain = max(net_proceeds - acquisition_basis, 0.0) / 1.0035**calendar_months_held
             exemption = None
             unique_property_limit = 440_000.0 * brl_to_analysis_rate
             if policy.br_exemption == "unique_property":

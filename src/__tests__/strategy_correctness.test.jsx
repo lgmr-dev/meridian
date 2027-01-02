@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import WeightEditor from "../components/WeightEditor";
@@ -540,23 +541,65 @@ describe("Strategy ticker validation UI", () => {
     expect(screen.queryByText("20.0\u201370.0%")).not.toBeInTheDocument();
   });
 
-  it("renaming an asset group cascades ticker group assignments", () => {
+  it("drops a group name draft when another device removes the group", () => {
     const upd = vi.fn();
-    const cfg = {
-      ...baseOptimizeCfg,
-      tickers: [{ ticker: "SPY", minWeight: 0, maxWeight: 100, group: "Equity" }],
-      groups: [{ name: "Equity", budget: 0 }],
-    };
-
-    render(<OptimizeSidebar cfg={cfg} upd={upd} dataSource="yfinance" />);
-
-    fireEvent.change(screen.getByPlaceholderText(T.common.group), {
+    const sidebar = (names) => (
+      <OptimizeSidebar
+        cfg={{ ...baseOptimizeCfg, groups: names.map((name) => ({ name, budget: 0 })) }}
+        upd={upd}
+        dataSource="yfinance"
+      />
+    );
+    const view = render(sidebar(["Equity", "Bonds"]));
+    fireEvent.change(screen.getAllByPlaceholderText(T.common.group)[0], {
       target: { value: "Stocks" },
     });
 
-    expect(upd).toHaveBeenCalledWith("groups", [{ name: "Stocks", budget: 0 }]);
-    expect(upd).toHaveBeenCalledWith("tickers", [
-      { ticker: "SPY", minWeight: 0, maxWeight: 100, group: "Stocks" },
+    view.rerender(sidebar(["Bonds"]));
+    const name = screen.getByPlaceholderText(T.common.group);
+    expect(name).toHaveValue("Bonds");
+    fireEvent.blur(name);
+
+    expect(upd).not.toHaveBeenCalled();
+  });
+
+  it("keeps the tickers of an asset group whose name is cleared and typed again", () => {
+    let cfg;
+    function Harness() {
+      const [state, setState] = useState({
+        ...baseOptimizeCfg,
+        tickers: ["SPY", "EFA", "TLT"].map((ticker) => ({
+          ticker,
+          minWeight: 0,
+          maxWeight: 100,
+          group: ticker === "TLT" ? "" : "Equity",
+        })),
+        groups: [{ name: "Equity", budget: 0 }],
+      });
+      cfg = state;
+      return (
+        <OptimizeSidebar
+          cfg={state}
+          upd={(path, value) => setState((previous) => ({ ...previous, [path]: value }))}
+          dataSource="yfinance"
+        />
+      );
+    }
+    render(<Harness />);
+    const name = screen.getByPlaceholderText(T.common.group);
+
+    fireEvent.change(name, { target: { value: "" } });
+    fireEvent.blur(name);
+    expect(name).toHaveValue("Equity");
+    fireEvent.change(name, { target: { value: "" } });
+    fireEvent.change(name, { target: { value: "Stocks" } });
+    fireEvent.blur(name);
+
+    expect(cfg.groups).toEqual([{ name: "Stocks", budget: 0 }]);
+    expect(cfg.tickers.map(({ ticker, group }) => [ticker, group])).toEqual([
+      ["SPY", "Stocks"],
+      ["EFA", "Stocks"],
+      ["TLT", ""],
     ]);
   });
 

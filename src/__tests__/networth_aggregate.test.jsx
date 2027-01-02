@@ -267,6 +267,19 @@ describe("Net Worth aggregateHoldings pure helpers", () => {
     });
   });
 
+  it("reads a holding without a currency in the account base currency", () => {
+    expect(
+      aggregateAccount(
+        {
+          baseCurrency: "USD",
+          assetClasses: [{ holdings: [{ ticker: "SYN", costBasis: 800, currentValue: 1000 }] }],
+        },
+        "EUR",
+        { "USD/EUR": 0.5 }
+      )
+    ).toMatchObject({ value: 500, costBasis: 400, pl: 100 });
+  });
+
   it("treats account cash as cost equals value with zero P/L", () => {
     expect(
       aggregateAccount(

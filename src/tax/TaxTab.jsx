@@ -399,6 +399,7 @@ function SourceFiles({ tax }) {
                   <button
                     type="button"
                     style={smallButton(C.accent3)}
+                    disabled={tax.discoveryPending}
                     onClick={() => tax.associateFile(source)}
                   >
                     {T.taxShell.assign}
@@ -773,7 +774,7 @@ function TaxContent({ tax }) {
       runDisabledReason={
         tax.canCompute
           ? undefined
-          : tax.initialized
+          : tax.initialized && !tax.discoveryPending
             ? T.taxShell.computeDisabledReason
             : T.taxShell.loadIncomplete
       }
@@ -809,7 +810,9 @@ function TaxContent({ tax }) {
       }}
     >
       <div style={{ padding: "0 28px", flexShrink: 0 }}>{banner}</div>
-      {((tax.failure && !tax.initialized) || tax.formFailed) && (
+      {((tax.failure && !tax.initialized) ||
+        tax.formFailed ||
+        (tax.discoveryPending && tax.busy !== "upload")) && (
         <div style={{ padding: "0 28px 12px", flexShrink: 0 }}>
           <button type="button" style={buttonStyle()} onClick={tax.retry}>
             {T.taxShell.retryLoad}

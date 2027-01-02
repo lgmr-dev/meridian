@@ -479,7 +479,7 @@ def test_validate_networth_accepts_legacy_omitted_mode_and_threshold():
 def test_merge_timestamp_domain_advances_beyond_legacy_iso_year():
     legacy_maximum = "9999-12-31T23:59:59.999Z"
     successor = f"nwts:{config_store._timestamp_value(legacy_maximum) + 1}"
-    networth_config._require_merge_timestamp(successor, "timestamp")
+    config_store._require_merge_timestamp(successor, "timestamp")
     assert config_store._timestamp_value(successor) > config_store._timestamp_value(legacy_maximum)
     assert config_store._latest_timestamp(legacy_maximum, successor) == successor
 

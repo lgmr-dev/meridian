@@ -208,12 +208,17 @@ def _apply_black_litterman(
     cov_annual: np.ndarray,
     views: list[BLView],
     tickers: list[str],
+    *,
+    risk_free_rate: float,
     delta: float = 2.5,
     tau: float = 0.05,
     w_market: np.ndarray | None = None,
     return_view_count: bool = False,
 ) -> tuple[np.ndarray, np.ndarray] | tuple[np.ndarray, np.ndarray, int]:
-    """He and Litterman (1999), eq. 5; Idzorek (2005), section 4; Theil-Goldberger posterior covariance."""
+    """He and Litterman (1999), eq. 5; Idzorek (2005), section 4; Theil-Goldberger posterior covariance.
+
+    The implied equilibrium excess return plus the risk-free rate gives the prior, in the total-return unit of the views.
+    """
     n = len(tickers)
     if cov_annual.shape != (n, n):
         raise ValueError(f"cov_annual shape {cov_annual.shape} mismatches len(tickers)={n}")
@@ -224,10 +229,10 @@ def _apply_black_litterman(
     elif w_market.shape != (n,):
         raise ValueError(f"w_market shape {w_market.shape} mismatches len(tickers)={n}")
 
-    pi = delta * cov_annual @ w_market
+    prior = risk_free_rate + delta * cov_annual @ w_market
 
     if not views:
-        return (pi, cov_annual.copy(), 0) if return_view_count else (pi, cov_annual.copy())
+        return (prior, cov_annual.copy(), 0) if return_view_count else (prior, cov_annual.copy())
 
     ticker_to_idx = {t: i for i, t in enumerate(tickers)}
 
@@ -271,7 +276,7 @@ def _apply_black_litterman(
     except np.linalg.LinAlgError as exc:
         raise ValueError("Black-Litterman posterior failed: posterior precision is singular") from exc
 
-    mu_bl = M @ (tau_sigma_inv @ pi + P.T @ omega_inv @ Q)
+    mu_bl = M @ (tau_sigma_inv @ prior + P.T @ omega_inv @ Q)
     sigma_bl = cov_annual + M
     if not np.isfinite(mu_bl).all() or not np.isfinite(sigma_bl).all():
         raise ValueError("Black-Litterman posterior failed: non-finite posterior")
@@ -3116,6 +3121,7 @@ class PortfolioOptimizer:
                     cov_annual=cov_full,
                     views=cfg.bl_views,
                     tickers=cfg.tickers,
+                    risk_free_rate=cfg.risk_free_rate,
                     delta=cfg.bl_risk_aversion,
                     tau=cfg.bl_tau,
                     return_view_count=True,
@@ -3154,6 +3160,7 @@ class PortfolioOptimizer:
                         cov_annual=cov_sample,
                         views=cfg.bl_views,
                         tickers=cfg.tickers,
+                        risk_free_rate=cfg.risk_free_rate,
                         delta=cfg.bl_risk_aversion,
                         tau=cfg.bl_tau,
                         return_view_count=True,
@@ -3293,6 +3300,7 @@ class PortfolioOptimizer:
                         cov_annual=cov_annual,
                         views=cfg.bl_views,
                         tickers=cfg.tickers,
+                        risk_free_rate=cfg.risk_free_rate,
                         delta=cfg.bl_risk_aversion,
                         tau=cfg.bl_tau,
                         return_view_count=True,

@@ -790,7 +790,7 @@ export const EN = {
         saleTaxSource: "Source",
         germanSaleTaxSource: "§23 EStG; BMF EStH 2025, Anhang 26.",
         brazilSaleTaxSource:
-          "Receita Federal IRPF 2026 guidance (calendar year 2025); Lei 9.250/1995 art. 23; Lei 11.196/2005 art. 39; Lei 13.259/2016.",
+          "Receita Federal IRPF 2026 guidance (calendar year 2025); Lei 9.250/1995 art. 23; Lei 11.196/2005 art. 39 and art. 40; Lei 13.259/2016.",
         saleTaxCaveat:
           "Planning output only, not filing advice. The estimate follows the selected facts and, for taxable German investment sales, your marginal rate; it does not claim to cover every case.",
       },
@@ -2455,7 +2455,7 @@ export const EN = {
     cvarAlpha:
       "Tail probability for Conditional Value-at-Risk. \u03B1=5% optimises the average loss across the worst 5% of monthly observations \u2014 a coherent risk measure (Artzner et al. 1999) that, unlike volatility, penalises asymmetric crash risk. Smaller \u03B1 = more extreme tail focus (needs longer history). Range 1\u201320%.",
     blViews:
-      "Black-Litterman lets you express investment views and have the optimizer respect them. Each view: pick an asset (or two for relative), state expected return and confidence (0\u2013100%). The Bayesian posterior blends your views with the equilibrium prior (\u03C0 = \u03B4\u03A3w_market), pulling \u03BC harder toward views with higher confidence. Per-bootstrap application carries view influence into the joint feasible allocation scenarios. Source: He & Litterman (1999), Idzorek (2005).",
+      "Black-Litterman lets you express investment views and have the optimizer respect them. Each view: pick an asset (or two for relative), state expected return and confidence (0\u2013100%). The Bayesian posterior blends your views with the equilibrium prior (r_f + \u03C0, where \u03C0 = \u03B4\u03A3w_market is the implied excess return over the risk-free rate r_f), pulling \u03BC harder toward views with higher confidence. Per-bootstrap application carries view influence into the joint feasible allocation scenarios. Source: He & Litterman (1999), Idzorek (2005).",
     blTau:
       "Prior uncertainty scalar \u03C4. Standard 0.025\u20130.05; He & Litterman suggest \u03C4 \u2248 1/T where T is sample length. Higher \u03C4 = less weight on equilibrium prior, more on views.",
     blRiskAversion:
@@ -2791,7 +2791,7 @@ export const EN = {
       {
         title: "Black-Litterman Views",
         description:
-          "Lets you encode investment views and have the optimiser respect them. The Bayesian posterior blends your views with the equilibrium prior \u03C0 = \u03B4\u03A3w_market (reverse-optimised from market weights), pulling \u03BC harder toward views with higher confidence (He & Litterman 1999, Idzorek 2005).",
+          "Lets you encode investment views and have the optimiser respect them. The Bayesian posterior blends your views with the equilibrium prior r_f + \u03C0, where \u03C0 = \u03B4\u03A3w_market is the excess return over the risk-free rate r_f (reverse-optimised from market weights), pulling \u03BC harder toward views with higher confidence (He & Litterman 1999, Idzorek 2005).",
         bullets: [
           "Absolute view: \u201cAsset X will return Y%/yr\u201d \u2014 single ticker, expected return, confidence",
           "Relative view: \u201cA outperforms B by Y%\u201d \u2014 two tickers, outperformance gap, confidence",

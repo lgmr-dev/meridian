@@ -516,9 +516,11 @@ export function aggregateAccount(account, baseCurrency, fxRates = {}) {
   const base = normalizeCurrencyCode(baseCurrency || account?.baseCurrency || "EUR");
   const acctBase = normalizeCurrencyCode(account?.baseCurrency || base);
   const specifiedHoldings = (account?.assetClasses || []).flatMap((cls) =>
-    (cls.holdings || [])
-      .filter(isSpecifiedHolding)
-      .map((holding) => ({ ...holding, assetClassName: cls.name }))
+    (cls.holdings || []).filter(isSpecifiedHolding).map((holding) => ({
+      ...holding,
+      assetClassName: cls.name,
+      currency: holding.currency || acctBase,
+    }))
   );
   const hasCashSource = hasAccountCashSource(account);
   const aggregates = [];

@@ -7,6 +7,7 @@ import { applyLang, T } from "../i18n";
 const KEY = "meridian:tax";
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
+const ISO_TIMESTAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 
 const FIELDS = [
   {
@@ -540,6 +541,7 @@ describe("Tax shell writers of meridian:tax", () => {
       expect(stored()).toEqual({
         activeId: "new-id",
         analyses: [{ ...created, name: "Synthetic renamed" }],
+        analysisTombstones: { a1: expect.stringMatching(ISO_TIMESTAMP) },
       })
     );
     expect(server.of("analysisForm").some((call) => call.body.analysis.id === "new-id")).toBe(true);
@@ -575,12 +577,251 @@ describe("Tax shell writers of meridian:tax", () => {
       expect(stored()).toEqual({
         activeId: "a1",
         analyses: [
-          { ...a1, csvFiles: [], pwcFiles: [] },
-          { ...a2, csvFiles: [], pwcFiles: [] },
+          {
+            ...a1,
+            csvFiles: [],
+            pwcFiles: [],
+            fileAddedAt: {
+              "shared.csv": expect.stringMatching(ISO_TIMESTAMP),
+              "report.pdf": expect.stringMatching(ISO_TIMESTAMP),
+            },
+            fileTombstones: {
+              "shared.csv": expect.stringMatching(ISO_TIMESTAMP),
+              "report.pdf": expect.stringMatching(ISO_TIMESTAMP),
+            },
+          },
+          {
+            ...a2,
+            csvFiles: [],
+            pwcFiles: [],
+            fileTombstones: { "shared.csv": expect.stringMatching(ISO_TIMESTAMP) },
+          },
         ],
       })
     );
     expect(server.of("deleteSource")[0].body).toEqual({ name: "shared.csv" });
+  });
+
+  it("keeps a removed file and a deleted analysis out of the next discovery and compute", async () => {
+    const auto = (id, year) =>
+      analysis(id, {
+        auto: true,
+        owner_key: "o",
+        owner_type: "Individual",
+        year,
+        csvFiles: ["right.csv", "wrong.csv"],
+      });
+    const discovered = [auto("auto-o-2022", 2022), auto("auto-o-2023", 2023)];
+    store({ activeId: "auto-o-2022", analyses: discovered });
+    const options = {
+      sources: ["right.csv", "wrong.csv"].map((name) => ({
+        name,
+        kind: "statement",
+        sha256: SHA_A,
+        size: 1,
+        year: 2022,
+      })),
+      handlers: {
+        discoverAnalyses: (body) => ({
+          revision: body.revision,
+          write_back: false,
+          normalized: {},
+          auto: Object.fromEntries(
+            discovered.map(({ id, csvFiles, pwcFiles }) => [id, { csvFiles, pwcFiles, auto: true }])
+          ),
+          added: discovered.filter(({ id }) => !body.analyses.some((known) => known.id === id)),
+        }),
+        putSource: () => ({
+          results: [{ name: "wrong.csv", status: "stored", code: null, warnings: [] }],
+        }),
+      },
+    };
+    const first = await renderReady(pluginServer(options));
+    fireEvent.click(screen.getAllByRole("button", { name: T.taxShell.delete })[1]);
+    fireEvent.click(screen.getByRole("button", { name: T.taxShell.confirmYes }));
+    await waitFor(() => expect(stored().analyses).toHaveLength(1));
+    fireEvent.click(screen.getAllByRole("button", { name: T.taxShell.unassign })[1]);
+    await waitFor(() => expect(stored().analyses[0].csvFiles).toEqual(["right.csv"]));
+    first.unmount();
+
+    const server = pluginServer(options);
+    await renderReady(server);
+    await clickCompute();
+    await waitFor(() =>
+      expect(server.of("computeChain").some((call) => !call.body.cache_only)).toBe(true)
+    );
+
+    expect(stored().analyses.map(({ id, csvFiles }) => [id, csvFiles])).toEqual([
+      ["auto-o-2022", ["right.csv"]],
+    ]);
+    const sent = server.of("computeChain").at(-1).body.analysis;
+    expect(sent.csvFiles).toEqual(["right.csv"]);
+    expect(Object.keys(sent)).not.toEqual(expect.arrayContaining(["fileTombstones"]));
+
+    fireEvent.change(screen.getByLabelText(T.taxShell.uploadFiles), {
+      target: { files: [new window.File(["synthetic"], "wrong.csv")] },
+    });
+    await waitFor(() => expect(stored().analyses[0].csvFiles).toEqual(["right.csv", "wrong.csv"]));
+  });
+
+  it("moves an uploaded replacement to the year that discovery gives it", async () => {
+    const removedByAFastClock = "2099-01-01T00:00:00.000Z";
+    const auto = (id, year) =>
+      analysis(id, {
+        auto: true,
+        owner_key: "o",
+        owner_type: "Individual",
+        year,
+        fileTombstones: { "statement.csv": removedByAFastClock },
+      });
+    const lastChange = ({ fileAddedAt, fileTombstones }) => {
+      const order = Math.sign(
+        Date.parse(fileAddedAt["statement.csv"]) - Date.parse(fileTombstones["statement.csv"])
+      );
+      return { "-1": "removed", 0: "pending", 1: "added" }[order];
+    };
+    let discoveredYear = 2023;
+    const files = (year) => ({
+      csvFiles: year === discoveredYear ? ["statement.csv"] : [],
+      pwcFiles: [],
+    });
+    store({
+      activeId: "auto-o-2022",
+      analyses: [auto("auto-o-2022", 2022), auto("auto-o-2023", 2023)],
+    });
+    const server = pluginServer({
+      handlers: {
+        discoverAnalyses: (body) => ({
+          revision: body.revision,
+          write_back: false,
+          normalized: {},
+          auto: { "auto-o-2022": files(2022), "auto-o-2023": files(2023) },
+          added: [],
+        }),
+        putSource: () => ({
+          results: [{ name: "statement.csv", status: "stored", code: null, warnings: [] }],
+        }),
+      },
+    });
+    await renderReady(server);
+    expect(stored().analyses.map(({ csvFiles }) => csvFiles)).toEqual([[], []]);
+
+    const upload = () =>
+      fireEvent.change(screen.getByLabelText(T.taxShell.uploadFiles), {
+        target: { files: [new window.File(["synthetic"], "statement.csv")] },
+      });
+    upload();
+    await waitFor(() => expect(stored().analyses[1].csvFiles).toEqual(["statement.csv"]));
+    expect(stored().analyses.map(({ csvFiles }) => csvFiles)).toEqual([[], ["statement.csv"]]);
+    expect(stored().analyses.map(lastChange)).toEqual(["removed", "added"]);
+
+    discoveredYear = 2022;
+    await waitFor(() => expect(screen.getByLabelText(T.taxShell.uploadFiles)).toBeEnabled());
+    upload();
+    await waitFor(() => expect(stored().analyses[0].csvFiles).toEqual(["statement.csv"]));
+    expect(stored().analyses[1].csvFiles).toEqual([]);
+    expect(stored().analyses.map(lastChange)).toEqual(["added", "removed"]);
+  });
+
+  it("computes nothing until discovery applies an upload, also after a failure and a retry", async () => {
+    const auto = (id, extra) => analysis(id, { auto: true, csvFiles: [], ...extra });
+    store({
+      activeId: "auto-o-2022",
+      analyses: [
+        auto("auto-o-2022", { csvFiles: ["other.csv", "statement.csv"] }),
+        auto("auto-o-2023", { fileTombstones: { "statement.csv": "2026-02-01T00:00:00.000Z" } }),
+      ],
+    });
+    let replaced = false;
+    let failing = false;
+    const answered = deferred();
+    const handlers = {
+      discoverAnalyses: async (body) => {
+        if (failing) await answered.promise;
+        return failing
+          ? { problem: { status: 502, body: { detail: "plugin_timeout" } } }
+          : {
+              revision: body.revision,
+              write_back: false,
+              normalized: {},
+              auto: {
+                "auto-o-2022": { csvFiles: ["other.csv", ...(replaced ? [] : ["statement.csv"])] },
+                "auto-o-2023": { csvFiles: replaced ? ["statement.csv"] : [] },
+              },
+              added: [],
+            };
+      },
+      putSource: () => {
+        replaced = true;
+        failing = true;
+        return {
+          results: [{ name: "statement.csv", status: "stored", code: null, warnings: [] }],
+        };
+      },
+    };
+    await renderReady(pluginServer({ handlers }));
+    fireEvent.change(screen.getByLabelText(T.taxShell.uploadFiles), {
+      target: { files: [new window.File(["synthetic"], "statement.csv")] },
+    });
+
+    await waitFor(() =>
+      expect(stored().analyses.map(({ csvFiles }) => csvFiles)).toEqual([["other.csv"], []])
+    );
+    expect(screen.getByRole("button", { name: /COMPUTE/ })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: T.taxShell.assign })).toBeDisabled();
+    answered.resolve();
+    const retry = await screen.findByRole("button", { name: T.taxShell.retryLoad });
+    expect(screen.getByRole("button", { name: /COMPUTE/ })).toBeDisabled();
+
+    failing = false;
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(stored().analyses.map(({ csvFiles }) => csvFiles)).toEqual([
+        ["other.csv"],
+        ["statement.csv"],
+      ])
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: /COMPUTE/ })).toBeEnabled());
+  });
+
+  it("keeps a file out that is deleted while the discovery of its upload runs", async () => {
+    store({ activeId: "a1", analyses: [analysis("a1", { auto: true })] });
+    const answered = deferred();
+    const server = pluginServer({
+      handlers: {
+        discoverAnalyses: async (body, state) => {
+          const csvFiles = state.sources.map((source) => source.name);
+          if (server.of("discoverAnalyses").length === 2) await answered.promise;
+          return {
+            revision: body.revision,
+            write_back: false,
+            normalized: {},
+            auto: { a1: { csvFiles, pwcFiles: [] } },
+            added: [],
+          };
+        },
+        listSources: async (_, state) => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          return { sources: state.sources, years: [2022] };
+        },
+        putSource: () => ({
+          results: [{ name: "a1.csv", status: "stored", code: null, warnings: [] }],
+        }),
+      },
+    });
+    await renderReady(server);
+    fireEvent.change(screen.getByLabelText(T.taxShell.uploadFiles), {
+      target: { files: [new window.File(["synthetic"], "a1.csv")] },
+    });
+    await waitFor(() => expect(server.of("discoverAnalyses")).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole("button", { name: T.taxShell.delete }).at(-1));
+    fireEvent.click(screen.getByRole("button", { name: T.taxShell.confirmYes }));
+    await waitFor(() => expect(server.of("deleteSource")).toHaveLength(1));
+    answered.resolve();
+
+    await waitFor(() => expect(server.of("discoverAnalyses")).toHaveLength(3));
+    await waitFor(() => expect(screen.getByLabelText(T.taxShell.uploadFiles)).toBeEnabled());
+    expect(stored().analyses[0].csvFiles).toEqual([]);
   });
 
   it("stores each input_form field with the JSON type that the legacy writer stored", async () => {

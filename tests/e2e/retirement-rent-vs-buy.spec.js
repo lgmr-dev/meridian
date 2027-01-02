@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { waitForAppReady } from "./appReady.js";
 
 const OVERVIEW =
-  /GERMANY\s*Break-Even Year[\s\S]*?-€504\.7K[\s\S]*?€104\.0K[\s\S]*?BRAZIL\s*Break-Even Year[\s\S]*?-€152\.2K[\s\S]*?€32\.3K/;
+  /GERMANY\s*Break-Even Year[\s\S]*?-€504\.7K[\s\S]*?€104\.0K[\s\S]*?BRAZIL\s*Break-Even Year[\s\S]*?-€132\.1K[\s\S]*?€32\.3K/;
 
 test("runs the Retirement rent-vs-buy analysis and keeps it after a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -3365,6 +3365,151 @@ async def test_a_legacy_tax_analysis_without_territory_round_trips_and_merges_th
     assert merged["analyses"][0] == {**legacy["analyses"][0], "territory": "DE"}
 
 
+def _tax_blob(version, analyses, **fields):
+    return {
+        "activeId": analyses[0]["id"] if analyses else None,
+        "analyses": analyses,
+        "_meta": {"deviceId": "synthetic-device", "version": version, "writtenAt": f"2026-02-0{version}T00:00:00.000Z"},
+        **fields,
+    }
+
+
+async def _save_and_load_tax(client, value):
+    saved = await client.post("/api/config/user-configs", json={"configs": {"meridian:tax": value}})
+    assert saved.status_code == 200
+    return (await client.get("/api/config/user-configs")).json()["configs"]["meridian:tax"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("removal_version", [1, 3], ids=["older-blob", "newer-blob"])
+async def test_tax_removals_stay_removed_after_the_server_merge(client, monkeypatch, tmp_path, removal_version):
+    monkeypatch.setattr(runtime._state, "data_dir", str(tmp_path))
+    removed_at = "2026-02-03T00:00:00.000Z"
+    await _save_and_load_tax(
+        client,
+        _tax_blob(
+            2,
+            [
+                {"id": "a2", "csvFiles": ["U2_2024.csv"], "pwcFiles": []},
+                {
+                    "id": "a1",
+                    "csvFiles": ["U1_2024.csv", "WRONG_2024.csv"],
+                    "pwcFiles": ["WRONG_2024.pdf"],
+                },
+            ],
+        ),
+    )
+
+    loaded = await _save_and_load_tax(
+        client,
+        _tax_blob(
+            removal_version,
+            [
+                {
+                    "id": "a1",
+                    "csvFiles": ["U1_2024.csv"],
+                    "pwcFiles": [],
+                    "fileTombstones": {"WRONG_2024.csv": removed_at, "WRONG_2024.pdf": removed_at},
+                }
+            ],
+            analysisTombstones={"a2": removed_at},
+        ),
+    )
+
+    assert [(item["id"], item["csvFiles"], item["pwcFiles"]) for item in loaded["analyses"]] == [
+        ("a1", ["U1_2024.csv"], [])
+    ]
+    assert loaded["activeId"] == "a1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("added_at", "expected"),
+    [("2026-02-02T00:00:00.000Z", []), ("2026-02-02T00:00:00.001Z", ["U1_2024.csv"])],
+    ids=["same-time", "later"],
+)
+async def test_a_tax_file_returns_only_after_a_later_add(client, monkeypatch, tmp_path, added_at, expected):
+    monkeypatch.setattr(runtime._state, "data_dir", str(tmp_path))
+    removed = {"id": "a1", "csvFiles": [], "fileTombstones": {"U1_2024.csv": "2026-02-02T00:00:00.000Z"}}
+    await _save_and_load_tax(client, _tax_blob(2, [removed]))
+
+    loaded = await _save_and_load_tax(
+        client, _tax_blob(3, [{"id": "a1", "csvFiles": ["U1_2024.csv"], "fileAddedAt": {"U1_2024.csv": added_at}}])
+    )
+
+    assert loaded["analyses"][0]["csvFiles"] == expected
+
+
+@pytest.mark.asyncio
+async def test_the_tax_merge_keeps_the_order_of_the_removed_files(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime._state, "data_dir", str(tmp_path))
+    names = [f"U{index}_2024.csv" for index in range(8)]
+    tombstones = [(name, "2026-02-02T00:00:00.000Z") for name in names]
+    await _save_and_load_tax(client, _tax_blob(2, [{"id": "a1", "fileTombstones": dict(tombstones[:4])}]))
+
+    loaded = await _save_and_load_tax(client, _tax_blob(3, [{"id": "a1", "fileTombstones": dict(tombstones)}]))
+
+    assert list(loaded["analyses"][0]["fileTombstones"]) == names
+
+
+@pytest.mark.asyncio
+async def test_the_tax_merge_keeps_the_file_order_of_the_last_save(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime._state, "data_dir", str(tmp_path))
+    await _save_and_load_tax(client, _tax_blob(2, [{"id": "a1", "csvFiles": ["U2_2024.csv"]}]))
+
+    loaded = await _save_and_load_tax(client, _tax_blob(3, [{"id": "a1", "csvFiles": ["U1_2024.csv", "U2_2024.csv"]}]))
+
+    assert loaded["analyses"][0]["csvFiles"] == ["U1_2024.csv", "U2_2024.csv"]
+
+    stale = _tax_blob(1, [{"id": "a1", "csvFiles": ["U2_2024.csv"], "pwcFiles": ["U1_2024.pdf"]}])
+    after_stale = await _save_and_load_tax(client, stale)
+
+    assert after_stale["analyses"][0]["csvFiles"] == ["U1_2024.csv", "U2_2024.csv"]
+    assert after_stale["_meta"] == loaded["_meta"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("number", ["NaN", "-Infinity", "1e400"])
+async def test_a_non_finite_user_config_is_refused_and_the_other_configs_still_load(
+    client, monkeypatch, tmp_path, number
+):
+    monkeypatch.setattr(runtime._state, "data_dir", str(tmp_path))
+    assert (
+        await client.post("/api/config/user-configs", json={"configs": {"meridian:visibleTabs": ["budget"]}})
+    ).status_code == 200
+    body = '{"namespaceId": "%s", "configs": {"meridian:retirement": {"initialWealth": %s}}}'
+
+    refused = await client.post(
+        "/api/config/user-configs",
+        content=body % (runtime._data_namespace_id(), number),
+        headers={"content-type": "application/json"},
+    )
+    assert refused.status_code == 422
+    assert not (tmp_path / "configs" / "retirement.json").exists()
+
+    (tmp_path / "configs" / "retirement.json").write_text(f'{{"initialWealth": {number}}}', encoding="utf-8")
+    loaded = await client.get("/api/config/user-configs")
+    assert loaded.status_code == 200
+    assert "meridian:visibleTabs" in loaded.json()["configs"]
+    assert loaded.json()["errors"] == {"meridian:retirement": {"code": "saved_config_unreadable"}}
+
+
+@pytest.mark.asyncio
+async def test_a_non_finite_budget_is_refused_before_the_first_write(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime._state, "data_dir", str(tmp_path))
+    headers = {"content-type": "application/json"}
+    config = {"years": {}, "baseCurrency": "EUR", "fxRates": {}, "decimals": 0}
+    body = {"namespaceId": runtime._data_namespace_id(), "initialConfig": {**config, "unknownExtra": float("nan")}}
+
+    refused = await client.post("/api/config/budget-preview/create", content=json.dumps(body), headers=headers)
+    created = await async_create_budget(client, config)
+    save = budget_save_body({**created, "unknownExtra": float("inf")}, created["_budgetDataset"])
+    refused_save = await client.post("/api/config/budget-preview", content=json.dumps(save), headers=headers)
+
+    assert (refused.status_code, refused.json()) == (409, {"detail": {"code": "budget_preview_create_failed"}})
+    assert (refused_save.status_code, refused_save.json()) == (422, {"detail": {"code": "budget_config_invalid"}})
+
+
 @pytest.mark.asyncio
 async def test_realestate_sweep_preserves_investment_mode_fields(client, monkeypatch):
     captured = {}

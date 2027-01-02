@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, useLayoutEffect } from "react";
 import {
   act,
   cleanup,
@@ -496,6 +496,33 @@ describe("config sync under React StrictMode", () => {
     await flushBeforeUnload();
     expect(posts).toHaveLength(0);
     expect(persistSpy).not.toHaveBeenCalledWith(KEY, expect.any(String));
+  });
+
+  it("does not echo a remote value that a newer remote update replaces before its effect", async () => {
+    const posts = mockConfigFetch({ [KEY]: withMeta({ count: 7 }, 5) });
+    const newest = JSON.stringify(withMeta({ count: 9 }, 6));
+    function SupersededRemoteHarness() {
+      const [value] = usePersistedState(KEY, { count: 0 });
+      useLayoutEffect(() => {
+        if (value.count !== 7) return;
+        localStorage.setItem(KEY, newest);
+        window.dispatchEvent(new window.StorageEvent("storage", { key: KEY, newValue: newest }));
+      }, [value]);
+      return <div>Count {value.count}</div>;
+    }
+
+    render(
+      <StrictMode>
+        <ConfigSyncProvider>
+          <SupersededRemoteHarness />
+        </ConfigSyncProvider>
+      </StrictMode>
+    );
+
+    await waitFor(() => expect(screen.getByText("Count 9")).toBeVisible());
+    await flushBeforeUnload();
+    expect(posts).toHaveLength(0);
+    expect(localStorage.getItem(KEY)).toBe(newest);
   });
 
   it("clears a latched hydration issue when an equal valid remote value arrives", async () => {

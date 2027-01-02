@@ -7,7 +7,7 @@
       "package": "zvariant",
       "version": "5.15.2",
       "source": "src-tauri/Cargo.lock",
-      "reason": "Unmaintained advisory, not a vulnerability: zvariant was merged into zbus 6 as its `wire` module. Transitive via tauri-plugin-single-instance 2.4.3 -> zbus 5.19.2, which the plugin depends on only for cfg(target_os = \"linux\"), so the shipped macOS app does not compile it: `cargo tree --target aarch64-apple-darwin -i zvariant` prints nothing. Reviewed 2026-12-30: the latest stable plugin, 2.5.5, still requires zbus ^5.9 for Linux only. Its 3.0.0 alphas, up to alpha.3, also require zbus ^5.9, and no published release uses zbus 6. Cleared by a stable single-instance release on zbus 6.",
+      "reason": "Unmaintained advisory, not a vulnerability: zvariant was merged into zbus 6 as its `wire` module. Transitive via tauri-plugin-single-instance 2.4.3 -> zbus 5.19.3, which the plugin depends on only for cfg(target_os = \"linux\"), so the shipped macOS app does not compile it: `cargo tree --target aarch64-apple-darwin -i zvariant` prints nothing. Reviewed 2026-12-30: the latest stable plugin, 2.5.5, still requires zbus ^5.9 for Linux only. Its 3.0.0 alphas, up to alpha.3, also require zbus ^5.9, and no published release uses zbus 6. Cleared by a stable single-instance release on zbus 6.",
       "review_by": "2027-03-04"
     },
     {
@@ -16,7 +16,7 @@
       "package": "zbus_names",
       "version": "4.3.4",
       "source": "src-tauri/Cargo.lock",
-      "reason": "Unmaintained advisory, not a vulnerability: zbus_names was merged into zbus 6 as its `names` module. Transitive via tauri-plugin-single-instance 2.4.3 -> zbus 5.19.2, which the plugin depends on only for cfg(target_os = \"linux\"), so the shipped macOS app does not compile it: `cargo tree --target aarch64-apple-darwin -i zbus_names` prints nothing. Reviewed 2026-12-30: the latest stable plugin, 2.5.5, still requires zbus ^5.9 for Linux only. Its 3.0.0 alphas, up to alpha.3, also require zbus ^5.9, and no published release uses zbus 6. Cleared by a stable single-instance release on zbus 6.",
+      "reason": "Unmaintained advisory, not a vulnerability: zbus_names was merged into zbus 6 as its `names` module. Transitive via tauri-plugin-single-instance 2.4.3 -> zbus 5.19.3, which the plugin depends on only for cfg(target_os = \"linux\"), so the shipped macOS app does not compile it: `cargo tree --target aarch64-apple-darwin -i zbus_names` prints nothing. Reviewed 2026-12-30: the latest stable plugin, 2.5.5, still requires zbus ^5.9 for Linux only. Its 3.0.0 alphas, up to alpha.3, also require zbus ^5.9, and no published release uses zbus 6. Cleared by a stable single-instance release on zbus 6.",
       "review_by": "2027-03-04"
     },
     {
@@ -25,7 +25,7 @@
       "package": "zvariant_derive",
       "version": "5.15.1",
       "source": "src-tauri/Cargo.lock",
-      "reason": "Unmaintained advisory, not a vulnerability: its derive macros moved into zbus 6. Transitive via tauri-plugin-single-instance 2.4.3 -> zbus 5.19.2, which the plugin depends on only for cfg(target_os = \"linux\"), so the shipped macOS app does not compile it: `cargo tree --target aarch64-apple-darwin -i zvariant_derive` prints nothing. Reviewed 2026-12-30: the latest stable plugin, 2.5.5, still requires zbus ^5.9 for Linux only. Its 3.0.0 alphas, up to alpha.3, also require zbus ^5.9, and no published release uses zbus 6. Cleared by a stable single-instance release on zbus 6.",
+      "reason": "Unmaintained advisory, not a vulnerability: its derive macros moved into zbus 6. Transitive via tauri-plugin-single-instance 2.4.3 -> zbus 5.19.3, which the plugin depends on only for cfg(target_os = \"linux\"), so the shipped macOS app does not compile it: `cargo tree --target aarch64-apple-darwin -i zvariant_derive` prints nothing. Reviewed 2026-12-30: the latest stable plugin, 2.5.5, still requires zbus ^5.9 for Linux only. Its 3.0.0 alphas, up to alpha.3, also require zbus ^5.9, and no published release uses zbus 6. Cleared by a stable single-instance release on zbus 6.",
       "review_by": "2027-03-04"
     },
     {

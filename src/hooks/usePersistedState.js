@@ -65,6 +65,14 @@ function persistLocalValue(
   }
 }
 
+function readStoredValue(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return undefined;
+  }
+}
+
 function readVersionMap() {
   try {
     const parsed = JSON.parse(localStorage.getItem(VERSION_KEY) || "{}");
@@ -110,7 +118,7 @@ function mergeRemoteValue(key, current, incoming, currentDeliveryMeta, incomingD
 }
 
 export default function usePersistedState(key, defaults, options = {}) {
-  const { notifyChange, withStorageOwnership } = useConfigSync();
+  const { notifyChange, pendingConflictKeys, withStorageOwnership } = useConfigSync();
   const deliveryMetaRef = useRef(null);
   const initialPersistenceIssueRef = useRef(null);
   const {
@@ -130,6 +138,7 @@ export default function usePersistedState(key, defaults, options = {}) {
   const initialCanonicalizationPendingRef = useRef(false);
   const initialStoredValueRef = useRef(null);
   const initialDiscardRef = useRef(false);
+  const subscribedRef = useRef(false);
   const observedLocalValueRef = useRef(null);
   const lastAuthoredValueRef = useRef(null);
 
@@ -197,18 +206,6 @@ export default function usePersistedState(key, defaults, options = {}) {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  useEffect(() => {
-    void withStorageOwnership(key, () => {
-      if (initialDiscardRef.current) {
-        initialDiscardRef.current = false;
-        removeStoredValue(key);
-      }
-      if (initialStoredValueRef.current) {
-        rememberVersionFromMeta(key, initialStoredValueRef.current);
-        initialStoredValueRef.current = null;
-      }
-    });
-  }, [key, withStorageOwnership]);
   useEffect(() => {
     persistenceIssueRef.current = persistenceIssue;
   }, [persistenceIssue]);
@@ -306,12 +303,6 @@ export default function usePersistedState(key, defaults, options = {}) {
     ]
   );
   useEffect(() => {
-    if (!initialCanonicalizationPendingRef.current) return;
-    initialCanonicalizationPendingRef.current = false;
-    void commitLocalValue(state);
-  }, [commitLocalValue, state]);
-
-  useEffect(() => {
     if (Object.is(lastObservedStateRef.current, state)) return;
     lastObservedStateRef.current = state;
     if (isLocalEdit) void commitLocalValue(state);
@@ -319,6 +310,7 @@ export default function usePersistedState(key, defaults, options = {}) {
 
   useEffect(() => {
     const applyRemoteValue = (newValue, replace, forceReplace = false, resetDraft = true) => {
+      initialCanonicalizationPendingRef.current = false;
       if (
         newValue != null &&
         Number.isFinite(maxSerializedCharacters) &&
@@ -489,6 +481,18 @@ export default function usePersistedState(key, defaults, options = {}) {
     };
     window.addEventListener("storage", handleStorage);
     window.addEventListener("meridian:persisted-replace", handleReplacement);
+    if (!subscribedRef.current) {
+      subscribedRef.current = true;
+      if (readStoredValue(key) !== observedLocalValueRef.current) {
+        initialDiscardRef.current = false;
+        initialCanonicalizationPendingRef.current = false;
+        void withStorageOwnership(key, () => {
+          const storedValue = readStoredValue(key);
+          if (storedValue === undefined) setPersistenceIssue((current) => current ?? "storage");
+          else applyRemoteValue(storedValue, true, true);
+        });
+      }
+    }
     return () => {
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("meridian:persisted-replace", handleReplacement);
@@ -511,6 +515,25 @@ export default function usePersistedState(key, defaults, options = {}) {
     withStorageOwnership,
     reconcileLocalValue,
   ]);
+
+  useEffect(() => {
+    void withStorageOwnership(key, () => {
+      if (initialDiscardRef.current) {
+        initialDiscardRef.current = false;
+        removeStoredValue(key);
+      }
+      if (initialStoredValueRef.current) {
+        rememberVersionFromMeta(key, initialStoredValueRef.current);
+        initialStoredValueRef.current = null;
+      }
+    });
+  }, [key, withStorageOwnership]);
+
+  useEffect(() => {
+    if (!initialCanonicalizationPendingRef.current || pendingConflictKeys.includes(key)) return;
+    initialCanonicalizationPendingRef.current = false;
+    void commitLocalValue(state);
+  }, [commitLocalValue, key, pendingConflictKeys, state]);
 
   const retryPersistence = useCallback(
     () =>
